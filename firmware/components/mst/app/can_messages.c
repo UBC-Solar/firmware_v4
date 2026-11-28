@@ -58,8 +58,6 @@ void CAN_SendHeartbeatMessage(void) {
     msg.data[5] = (status >> 8) & 0xFF;
     msg.data[6] = num_total_comm_fails & 0xFF;
     msg.data[7] = (num_total_comm_fails >> 8) & 0xFF;
-    msg.data[6] = num_total_comm_fails & 0xFF;
-    msg.data[7] = (num_total_comm_fails >> 8) & 0xFF;
     
     CAN_QueueTxMessage(&msg);
     current_heartbeat++;

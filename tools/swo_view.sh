@@ -14,9 +14,9 @@ LOG="swo_$(date +%Y%m%d_%H%M%S).log"
 target_up() {
     local cmd
     cmd=$(mktemp)
-    printf 'exit\n' >"$cmd"
-    JLinkExe -device "$DEVICE" -if SWD -speed 4000 -autoconnect 1 -NoGui 1 -CommandFile "$cmd" \
-        2>/dev/null | grep -q "Cortex-M3 identified"
+    printf 'connect\nexit\n' >"$cmd" # connect attaches without resetting or halting
+    timeout 15 JLinkExe -device "$DEVICE" -if SWD -speed 4000 -NoGui 1 -CommandFile "$cmd" \
+        2>/dev/null </dev/null | grep -q "Cortex-M3 identified"
     local ok=$?
     rm -f "$cmd"
     return $ok
@@ -34,10 +34,16 @@ while true; do
     echo
     echo "[swo_view] target up, streaming"
     # The viewer hangs on "Could not connect", so watch its output and restart it when that happens.
-    JLinkSWOViewerCLExe -device "$DEVICE" -cpufreq "$CPU_HZ" -swofreq "$SWO_HZ" -itmmask 0x1 \
-        </dev/null 2>&1 |
+    # Its stdin never sends anything: the viewer quits on any key, and EOF counts as one.
+    # Run under `script` (a pseudo-terminal) so the viewer prints each line at once instead of
+    # buffering it, as it does when writing to a pipe.
+    script -qfec "JLinkSWOViewerCLExe -device $DEVICE -cpufreq $CPU_HZ -swofreq $SWO_HZ -itmmask 0x1" \
+        /dev/null < <(sleep infinity) 2>&1 |
         while IFS= read -r line; do
+            line="${line%"${line##*[![:space:]]}"}" # Strip trailing spaces and \r
             case "$line" in
+            "") ;;
+            *"Target CPU"* | *"Receiving SWO"*) echo "[swo_view] $line" ;;
             *"Could not connect"*)
                 pkill -f JLinkSWOViewerCLExe
                 break

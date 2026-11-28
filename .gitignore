@@ -65,3 +65,5 @@ firmware/components/tel/tests/environment/
 # tools/candump.sh
 # tools/setup_can_autoconfig.sh
 # greg wants these 2 ^^
+# SWO capture logs (tools/swo_view.sh)
+swo_*.log

@@ -38,7 +38,7 @@
 // Slaveboard temperature circuitry was damaged during testing and can
 // report incorrect temperatures. If true, ignore all temperature warnings
 // and faults.
-#define IGNORE_TEMPEREATURE_VALUES false
+#define IGNORE_TEMPEREATURE_VALUES true
 
 
 /*==============================================================================
@@ -106,9 +106,9 @@
 
 // --- Module-to-frame grouping (derived, do not hand-edit) ---
 #define CAN_NUM_MODULES_PER_DATA_GROUP      4U
-#define CAN_NUM_DATA_GROUPS                 NUM_MODULES / CAN_NUM_MODULES_PER_DATA_GROUP
+#define CAN_NUM_DATA_GROUPS                 (NUM_MODULES / CAN_NUM_MODULES_PER_DATA_GROUP)
 #define CAN_NUM_MODULES_PER_STATS_GROUP     8U
-#define CAN_NUM_STATS_GROUPS                NUM_MODULES / CAN_NUM_MODULES_PER_STATS_GROUP
+#define CAN_NUM_STATS_GROUPS                (NUM_MODULES / CAN_NUM_MODULES_PER_STATS_GROUP)
 
 
 /*==============================================================================

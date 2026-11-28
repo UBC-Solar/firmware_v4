@@ -24,9 +24,39 @@ void DEBUG_IO_Init(uint32_t cpu_hz, uint32_t swo_hz)
 #endif
 }
 
+// Max polls of the ITM FIFO per character: about 20 us at 72 MHz (2 SWO characters at 2 MHz).
+#define DEBUG_IO_ITM_MAX_POLLS 300U
+
+/**
+ * @brief Sends one character on ITM port 0 without ever blocking the caller.
+ *
+ * Replaces CMSIS ITM_SendChar(), which waits forever for FIFO space: if the SWO output stops
+ * draining (e.g. a J-Link disconnect leaves ITM on but trace off), that wait would stall the main
+ * loop until the watchdog fires. Here the wait is bounded; on timeout the character is dropped and
+ * later characters are dropped at once (no wait) until the FIFO has space again, so a dead SWO
+ * link costs a few lost debug characters, never control-loop time.
+ */
 int __io_putchar(int ch)
 {
-    ITM_SendChar((unsigned char)ch);
+    static int stalled = 0;
+
+    if (((ITM->TCR & ITM_TCR_ITMENA_Msk) == 0U) || ((ITM->TER & 1UL) == 0U))
+    {
+        return ch; // ITM or port 0 off: nothing is listening, drop
+    }
+
+    uint32_t polls = stalled ? 1U : DEBUG_IO_ITM_MAX_POLLS;
+    while (polls-- > 0U)
+    {
+        if (ITM->PORT[0U].u32 != 0UL) // FIFO has space
+        {
+            ITM->PORT[0U].u8 = (uint8_t)ch;
+            stalled = 0;
+            return ch;
+        }
+    }
+
+    stalled = 1; // Timed out: drop this and skip the wait until the FIFO drains again
     return ch;
 }
 

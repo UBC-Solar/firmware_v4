@@ -53,12 +53,16 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/app/rtc_app.c
     ${CMAKE_CURRENT_SOURCE_DIR}/app/diagnostics.c
     ${CMAKE_CURRENT_SOURCE_DIR}/app/telemetry_app.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/app/gps_app.c
     ${CMAKE_CURRENT_SOURCE_DIR}/driver/imu_driver.c
     ${CMAKE_CURRENT_SOURCE_DIR}/driver/can_driver.c
     ${CMAKE_CURRENT_SOURCE_DIR}/driver/gpio_driver.c
     ${CMAKE_CURRENT_SOURCE_DIR}/driver/rtc_driver.c
     ${CMAKE_CURRENT_SOURCE_DIR}/driver/telemetry_driver.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/driver/gps_driver.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/driver/mcu_health_driver.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/CAN_comms/CAN_comms.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../common/iwdg/iwdg_common.c
 )
 
 # Add include paths
@@ -70,6 +74,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/debug_io
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/CAN_comms
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/car_configs
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../common/iwdg
 )
 
 # Add project symbols (macros)
@@ -77,6 +82,9 @@ target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined symbols
     
 )
+
+# Commit hash sent over CAN (generates git_version_generated.h each build)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../../common/git_version/git_version.cmake)
 
 # Remove wrong libob.a library dependency when using cpp files
 list(REMOVE_ITEM CMAKE_C_IMPLICIT_LINK_LIBRARIES ob)

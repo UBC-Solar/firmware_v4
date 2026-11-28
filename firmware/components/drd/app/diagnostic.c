@@ -12,12 +12,13 @@
 /*	Includes	*/
 #include "CAN_comms.h"
 #include "can_driver.h"
+#include "git_version.h"
 #include "diagnostic.h"
-#include "iwdg_driver.h"
 #include "lcd_handler.h"
 #include "drive_state.h"
 #include "gpio_driver.h"
 #include "soc.h"
+#include "mcu_health_driver.h"
 
 /* Static Variables */
 static uint32_t g_time_since_bootup = 0;
@@ -53,32 +54,52 @@ void DiagnosticSetThrottleADCMismatch(bool mismatch){
 
 void DiagnosticSetWatchdogReset(bool reset){
     g_diagnostics.flags.watchdog_reset = reset;
+    LcdHandlerSetDrdWatchdogReset(reset);
 }
 
 void DiagnosticSetMotorCommFault(bool fault){
     g_diagnostics.flags.motor_comm_fault = fault;
 }   
 
+void DiagnosticSetMcuOvertemp(bool fault){
+    g_diagnostics.flags.mcu_overtemp_fault = fault;
+    LcdHandlerSetDrdMcuOvertemp(fault);
+}   
+
+void DiagnosticSetMcuUnderVolt(bool fault){
+    g_diagnostics.flags.mcu_undervolt_fault = fault;
+    LcdHandlerSetDrdMcuUndervolt(fault);
+}   
+
 void DiagnosticSetSpeedTimeout(bool timeout){
     g_diagnostics.cyclic_flags.speed_timeout = timeout;
+    LcdHandlerSetDrdSpeedTimeoutWarning(timeout);
 }
 
 void DiagnosticSetDriveStateTimeout(bool timeout){
     g_diagnostics.cyclic_flags.drive_state_timeout = timeout;
+    LcdHandlerSetDrdDriveStateTimeoutWarning(timeout);
 }
 
 void DiagnosticSetSocTimeout(bool timeout){
     g_diagnostics.cyclic_flags.soc_timeout = timeout;
+    LcdHandlerSetDrdSocTimeoutWarning(timeout);
 }
 
 void DiagnosticSetVoltageTimeout(bool timeout){
     g_diagnostics.cyclic_flags.voltage_timeout = timeout;
+    LcdHandlerSetDrdPackVoltageTimeoutWarning(timeout);
 }
 
 void DiagnosticSetCurrentTimeout(bool timeout){
     g_diagnostics.cyclic_flags.current_timeout = timeout;
+    LcdHandlerSetDrdCurrentTimeoutWarning(timeout);
 }
 
+void DiagnosticSetAccelTimeout(bool timeout){
+    g_diagnostics.cyclic_flags.accel_timeout = timeout;
+    LcdHandlerSetDrdAccelTimeoutWarning(timeout);
+}
 
 void DiagnosticTimeSinceBootup()
 {
@@ -92,6 +113,15 @@ void DiagnosticTimeSinceBootup()
     };
     GpioDriverToggleDebugLed();
     CAN_comms_Add_Tx_message(&time_since_bootup_can_tx);
+}
+
+void DiagnosticSendCommitHash()
+{
+    CAN_comms_Tx_msg_t commit_hash_can_tx = {
+        .header = commit_hash_can_header,
+    };
+    GitVersionPackCan(commit_hash_can_tx.data);
+    CAN_comms_Add_Tx_message(&commit_hash_can_tx);
 }
 
 void DiagnosticTransmit(bool from_ISR)
@@ -116,4 +146,23 @@ void DiagnosticTransmit(bool from_ISR)
     {
         CAN_comms_Add_Tx_message(&msg);
     }
+}
+
+void DiagnosticMcuHealth() {
+    uint16_t vdd_mv = DRD_Read_Vdd();
+    int16_t  temp_c = DRD_Read_Temp();
+
+    DiagnosticSetMcuOvertemp(temp_c > MAX_TEMP_C);
+    DiagnosticSetMcuUnderVolt(vdd_mv < MIN_VOLT_MV);
+
+    CAN_comms_Tx_msg_t msg = {
+        .header  = drd_mcu_health_header,
+        .data[0] = (uint8_t)(vdd_mv & 0xFFU),
+        .data[1] = (uint8_t)((vdd_mv >> 8) & 0xFFU),
+        .data[2] = (uint8_t)((uint16_t)temp_c & 0xFFU),
+        .data[3] = (uint8_t)(((uint16_t)temp_c >> 8) & 0xFFU),
+        .data[4] = CAN_comms_get_tec(),
+        .data[5] = CAN_comms_get_rec()
+    };
+    CAN_comms_Add_Tx_message(&msg);
 }

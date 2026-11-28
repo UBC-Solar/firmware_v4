@@ -1,4 +1,4 @@
-/******************************************************************************
+/** 
 * @file    imu_driver.h
 * @brief   Public interface for the BNO086 IMU SHTP/I2C driver.
 *
@@ -6,7 +6,7 @@
 *
 * @author Shlok Lande
 * @date Aug 19 2026
-******************************************************************************/
+*/
 
 #ifndef __IMU__DRIVER__H__
 #define __IMU__DRIVER__H__
@@ -16,11 +16,11 @@
 #include "can_driver.h"
 
 /**
- * @brief Reset the BNO086 and read its power-on SHTP advertisement packet.
+ * @brief Reset the BNO086 and read its SHTP packets until init is complete.
  *
- * @return None
+ * @return bool true if init was successful
  */
-void ImuDriverInit(void);
+bool ImuDriverInit(void);
 
 /**
  * @brief Send the SH2 Set Feature command to enable accelerometer reports.

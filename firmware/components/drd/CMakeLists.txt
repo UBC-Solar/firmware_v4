@@ -65,19 +65,18 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/driver/fault_handler_driver.c
     ${CMAKE_CURRENT_SOURCE_DIR}/app/external_lights.c
     ${CMAKE_CURRENT_SOURCE_DIR}/app/diagnostic.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/app/iwdg_app.c
     ${CMAKE_CURRENT_SOURCE_DIR}/driver/accel_driver.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/driver/mcu_health_driver.c
     ${CMAKE_CURRENT_SOURCE_DIR}/driver/gpio_driver.c
     ${CMAKE_CURRENT_SOURCE_DIR}/driver/can_driver.c
     ${CMAKE_CURRENT_SOURCE_DIR}/driver/lcd_driver.c
     ${CMAKE_CURRENT_SOURCE_DIR}/driver/font_verdana.c
     ${CMAKE_CURRENT_SOURCE_DIR}/driver/external_lights_driver.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/driver/iwdg_driver.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/driver/can_driver.c
     ${CMAKE_CURRENT_SOURCE_DIR}/runtime/tasks.c
     ${CMAKE_CURRENT_SOURCE_DIR}/runtime/interrupts.c
     ${COMMON_SOURCES}
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/CAN_comms/CAN_comms.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../common/iwdg/iwdg_common.c
 )
 
 # Add include paths
@@ -91,12 +90,16 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/debug_io
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/CAN_comms
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/car_configs
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../common/iwdg
 )
 
 # Add project symbols (macros)
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined symbols
 )
+
+# Commit hash sent over CAN (generates git_version_generated.h each build)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../../common/git_version/git_version.cmake)
 
 # Remove wrong libob.a library dependency when using cpp files
 list(REMOVE_ITEM CMAKE_C_IMPLICIT_LINK_LIBRARIES ob)

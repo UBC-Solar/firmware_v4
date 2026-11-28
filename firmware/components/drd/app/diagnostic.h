@@ -24,7 +24,9 @@ typedef union {
 		volatile bool throttle_ADC_out_of_range : 1; // done
 		volatile bool throttle_ADC_mismatch 	: 1; // done
 		volatile bool watchdog_reset 			: 1; // done
-		volatile bool motor_comm_fault 			: 1; // never set in v3
+		volatile bool motor_comm_fault 			: 1; // TODO: never set. From CAN ID table: "Set to 1 if no motor speed message (FRAME0) within 400 ms"
+		volatile bool mcu_overtemp_fault		: 1;
+		volatile bool mcu_undervolt_fault		: 1;
 	};
 	uint8_t all_flags;
 } DiagnosticDRDAllFlags;
@@ -37,8 +39,9 @@ typedef union {
 		volatile bool soc_timeout 			: 1; //done
 		volatile bool voltage_timeout 		: 1; //done
 		volatile bool current_timeout 		: 1; //done
+		volatile bool accel_timeout 		: 1; //done
 	};
-	uint8_t cyclic_data_all_flags;
+	volatile uint8_t cyclic_data_all_flags;
 } DiagnosticCyclicDataFlags;
 
 typedef struct {
@@ -56,6 +59,12 @@ typedef struct {
  * @retval None
  */
 void DiagnosticTimeSinceBootup();
+
+/**
+ * @brief  Sends the git commit hash the firmware was built from via CAN
+ * @retval None
+ */
+void DiagnosticSendCommitHash();
 
 /**
  * @brief  Transmits DRD Diagnostic Messages over CAN
@@ -131,5 +140,25 @@ void DiagnosticSetVoltageTimeout(bool timeout);
  * @param timeout The current timeout status
  */
 void DiagnosticSetCurrentTimeout(bool timeout);
+/**
+ * @brief Sets the accelerator timeout status
+ * @param timeout The accelerator timeout status
+ */
+void DiagnosticSetAccelTimeout(bool timeout);
+
+/**
+ * @brief Sends MCU health information (temperature in C and voltage in mv) over CAN
+ */
+void DiagnosticMcuHealth();
+
+/**
+ * @brief Sends a safeguard flag for MCU Temperature
+ */
+void DiagnosticSetMcuOvertemp(bool fault);
+
+/**
+ * @brief Sends a safeguard flag for MCU voltage
+ */
+void DiagnosticSetMcuUnderVolt(bool fault);
 
 #endif /* INC_DIAGNOSTIC_H_ */

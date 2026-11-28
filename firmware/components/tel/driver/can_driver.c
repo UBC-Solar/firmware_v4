@@ -10,6 +10,7 @@
 #include "can_driver.h"
 #include "can.h"
 #include "CAN_comms.h"
+#include "git_version.h"
 
 const CAN_TxHeaderTypeDef time_since_bootup_can_header = {
     .StdId = TIME_SINCE_BOOTUP_CAN_ID,
@@ -24,6 +25,13 @@ const CAN_TxHeaderTypeDef tel_flags_can_header = {
     .IDE = CAN_ID_STD,
     .RTR = CAN_RTR_DATA,
     .DLC = TEL_FLAGS_CAN_DATA_LENGTH};
+
+const CAN_TxHeaderTypeDef commit_hash_can_header = {
+    .StdId = COMMIT_HASH_CAN_ID,
+    .ExtId = 0x0000,
+    .IDE = CAN_ID_STD,
+    .RTR = CAN_RTR_DATA,
+    .DLC = GIT_VERSION_CAN_DLC};
 
 //IMU Can header definitions
 const CAN_TxHeaderTypeDef imu_ag_x = {
@@ -110,6 +118,13 @@ const CAN_TxHeaderTypeDef gps_utc_time_can_header = {
     .RTR = CAN_RTR_DATA,
     .DLC = GPS_UTC_TIME_CAN_DATA_LENGTH};
 
+const CAN_TxHeaderTypeDef tel_health_can_header = {
+    .StdId = TEL_HEALTH_CAN_ID,
+    .ExtId = 0x0000,
+    .IDE = CAN_ID_STD,
+    .RTR = CAN_RTR_DATA,
+    .DLC = TEL_HEALTH_CAN_DATA_LENGTH};
+
 /**
  * @brief Initialize CAN filter configuration
  * @param can_filter Pointer to CAN filter configuration structure
@@ -142,9 +157,4 @@ static void CanDriverFilterInit(CAN_FilterTypeDef* can_filter){
     can_filter->FilterMode = CAN_FILTERMODE_IDMASK;
     can_filter->FilterScale = CAN_FILTERSCALE_16BIT;
     can_filter->FilterActivation = CAN_FILTER_ENABLE;
-}
-
-void HAL_CAN_ErrorCallback(CAN_HandleTypeDef *hcan)
-{
-    // Handle CAN error callback if needed
 }

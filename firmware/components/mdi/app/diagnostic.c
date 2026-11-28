@@ -6,9 +6,12 @@
 #include "diagnostic.h"
 
 #include "can_driver.h"
+#include "git_version.h"
 #include "gpio_driver.h"
 #include "mcu_health_driver.h"
 #include "rtd_driver.h"
+#include "stm32f1xx_hal_gpio.h"
+
 
 static MdiDiagnosticFlags s_diagnostic_flags = {0};
 
@@ -25,7 +28,7 @@ static const CAN_TxHeaderTypeDef mdi_diagnostic_flags_header = {
 	.ExtId = 0x0000,
 	.IDE = CAN_ID_STD,
 	.RTR = CAN_RTR_DATA,
-	.DLC = 1
+	.DLC = 3
 };
 
 static const CAN_TxHeaderTypeDef mdi_motor_temp_header = {
@@ -42,6 +45,14 @@ static const CAN_TxHeaderTypeDef mdi_mcu_health_header = {
 	.IDE = CAN_ID_STD,
 	.RTR = CAN_RTR_DATA,
 	.DLC = 4
+};
+
+static const CAN_TxHeaderTypeDef mdi_commit_hash_header = {
+	.StdId = MDI_COMMIT_HASH_CAN_ID,
+	.ExtId = 0x0000,
+	.IDE = CAN_ID_STD,
+	.RTR = CAN_RTR_DATA,
+	.DLC = GIT_VERSION_CAN_DLC
 };
 
 /**
@@ -85,12 +96,21 @@ void DiagnosticSendTimeSinceBootup(void)
 	time_since_bootup_counter++;
 }
 
-void DiagnosticSendRtdTemp(void)
+void DiagnosticSendCommitHash(void)
 {
+	uint8_t data[GIT_VERSION_CAN_DLC];
+
+	GitVersionPackCan(data);
+	CanDriverSend(&mdi_commit_hash_header, data);
+}
+
+void DiagnosticSendRtdTemp(void){
 	int32_t rtd_temp_c = 0;
 	RtdStatus rtd_status = RtdDriverGetTemp(&rtd_temp_c);
 	RtdFaultFlags faults = RtdDriverGetFaults();
 	bool rtd_read_success = (rtd_status == RtdStatusOk);
+
+	GpioDriverToggleRtdFaultLed(faults);
 
 	s_diagnostic_flags.bits.mdi_rtd_fault = (faults != 0U);
 	s_diagnostic_flags.bits.mdi_rtd_comm_error = (rtd_status == RtdStatusHalError);
@@ -111,7 +131,7 @@ void DiagnosticSendRtdTemp(void)
 		rtd_temp_c = 0;
 	}
 
-	uint8_t data[6];
+	uint8_t data[8];
 	data[0] = (uint8_t)(rtd_read_success);
 	data[1] = (uint8_t)(rtd_temp_c & 0xFFU);
 	data[2] = (uint8_t)((rtd_temp_c >> 8) & 0xFFU);
@@ -161,7 +181,10 @@ void DiagnosticSendMcuHealth(void)
 
 void DiagnosticSendFlags(void)
 {
-	uint8_t data[1] = {s_diagnostic_flags.raw};
+	uint8_t data[3];
+	data[0] = s_diagnostic_flags.raw;
+	data[1] = CanDriverGetTec();
+	data[2] = CanDriverGetRec();
 
 	CanDriverSend(&mdi_diagnostic_flags_header, data);
 }

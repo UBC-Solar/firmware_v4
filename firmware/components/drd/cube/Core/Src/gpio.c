@@ -55,7 +55,7 @@ void MX_GPIO_Init(void)
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOB, DISPLAY_RESET_Pin|RTS_OUT_Pin|BRK_OUT_Pin|ESTOP_Pin
-                          |BL_LIGHTS_Pin, GPIO_PIN_RESET);
+                          |BL_LIGHTS_Pin|PTT_EN_Pin, GPIO_PIN_RESET);
 
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOC, BR_LIGHTS_Pin|FLT_MCU_Pin|LTS_OUT_Pin, GPIO_PIN_RESET);
@@ -68,9 +68,9 @@ void MX_GPIO_Init(void)
   HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
   /*Configure GPIO pins : DISPLAY_RESET_Pin RTS_OUT_Pin BRK_OUT_Pin ESTOP_Pin
-                           BL_LIGHTS_Pin */
+                           BL_LIGHTS_Pin PTT_EN_Pin */
   GPIO_InitStruct.Pin = DISPLAY_RESET_Pin|RTS_OUT_Pin|BRK_OUT_Pin|ESTOP_Pin
-                          |BL_LIGHTS_Pin;
+                          |BL_LIGHTS_Pin|PTT_EN_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
@@ -86,7 +86,7 @@ void MX_GPIO_Init(void)
   /*Configure GPIO pin : BRK_IN_Pin */
   GPIO_InitStruct.Pin = BRK_IN_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_IT_FALLING;
-  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(BRK_IN_GPIO_Port, &GPIO_InitStruct);
 
   /*Configure GPIO pins : DRIVE_STATE_NEXT_Pin DRIVE_STATE_PREV_Pin */

@@ -11,7 +11,7 @@
  * 
  * 
  * CHANGES MADE post:
- * restructured PI controller to add feedforward + cleared up anti-windup logic and misc. unit issues
+ * restructured PI controller to add feedforward + cleared up anti-windup logic and misc. unit/safety issues
  */
 
  /* INCLUDES */

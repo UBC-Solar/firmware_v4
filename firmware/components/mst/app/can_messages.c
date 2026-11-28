@@ -23,7 +23,6 @@ void CAN_SendHeartbeatMessage(void) {
     last_heartbeat_time_ms = HAL_GetTick();
 
     uint16_t status = 0;
-    uint16_t status = 0;
     status |= (pack_state.error_comm_fail                   ? 1 : 0) << 0;
     status |= (pack_state.error_self_test                   ? 1 : 0) << 1;
     status |= (pack_faults.bits.fault_over_voltage          ? 1 : 0) << 2;
@@ -38,18 +37,6 @@ void CAN_SendHeartbeatMessage(void) {
     status |= (pack_state.balancing_enable                  ? 1 : 0) << 11;
     status |= (pack_state.balancing_active                  ? 1 : 0) << 12;
     status |= (pack_state.scrutineering_enable              ? 1 : 0) << 13;
-
-    // Note pack_state.num_total_comm_fails technically has 32 bits. We truncate it to 16 bits here
-    // to fit the data into the 8-byte heartbeat&status CAN message.
-    // If the number of IsoSPI communication failures exceed 65535 (0xFFFF), we MIGHT have bigger problems
-    // than seeing the exact number of fails over telemetry.
-    uint16_t num_total_comm_fails;
-    if (pack_state.num_total_comm_fails > 0xFFFF) {
-        num_total_comm_fails = 0xFFFF; // maximum value for a 16 bit unsigned integer
-    }
-    else {
-        num_total_comm_fails = pack_state.num_total_comm_fails;
-    } 
 
     // Note pack_state.num_total_comm_fails technically has 32 bits. We truncate it to 16 bits here
     // to fit the data into the 8-byte heartbeat&status CAN message.

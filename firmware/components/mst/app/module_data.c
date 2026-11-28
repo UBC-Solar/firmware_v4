@@ -118,7 +118,7 @@ void Module_Init(
             0x00
         }},
         // 2 bytes per module value, so each register group (6 bytes total) holds data of 3 modules.
-        .volt_mappings = {
+       .volt_mappings = {
             // Cell Voltage Register Group A
             {16, 17, 18}, 
             // Cell Voltage Register Group B
@@ -126,11 +126,11 @@ void Module_Init(
             // Cell Voltage Register Group C
             {22, 23, 24}, 
             // Cell Voltage Register Group D
-            {25, 26, 27}, 
+            {25, 26, -1}, 
             // Cell Voltage Register Group E
-            {28, 29, 30},
+            {27, 28, 29},
             // Cell Voltage Register Group F,
-            {31, -1, -1}
+            {30, 31, -1}
         },
         // 2 bytes per GPIO reading, so there are 3 readings per register.
         // Each reading can hold data for one of 4 modules at any point (because of the multiplexer on slaveboard). 

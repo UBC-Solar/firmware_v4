@@ -29,6 +29,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "debug_io.h"
 
 #include "hvc_main.h"
 #include "fsm.h"
@@ -92,6 +93,7 @@ int main(void)
 
   /* USER CODE BEGIN SysInit */
   __HAL_DBGMCU_FREEZE_IWDG();
+  DEBUG_IO_Init(SystemCoreClock, 2000000); // SWO on from boot, 2 MHz
   /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */

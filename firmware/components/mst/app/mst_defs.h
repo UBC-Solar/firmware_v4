@@ -53,7 +53,7 @@
 #define NUM_CELLS_PER_MODULE 13U
 
 // Number of ADBMS1818 ICs daisy-chained on the isoSPI bus.
-#define SLAVE_NUM_DEVICES 1U
+#define SLAVE_NUM_DEVICES 2U
 
 // Slaveboard hardware revision, starting from 1.
 // e.g. a value of 1 corresponds to slavebord rev 2.0. 

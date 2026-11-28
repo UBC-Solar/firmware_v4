@@ -21,7 +21,7 @@
 #define ISOSPI_CONNECTED true
 
 // If false, MST will not attempt to send CAN messages.
-#define CAN_CONNECTED false
+#define CAN_CONNECTED true
 
 // Temperature strategy: true = measure all mux channels every main loop,
 // false = measure one multiplexer setting per main loop (round-robin).

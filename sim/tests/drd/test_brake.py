@@ -1,3 +1,4 @@
+import pytest
 from api import Board
 
 

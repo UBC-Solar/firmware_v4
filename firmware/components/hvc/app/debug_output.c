@@ -42,9 +42,6 @@
 // Common
 #include "git_version.h" // GIT_VERSION_HASH, GIT_VERSION_DIRTY
 
-// Runtime
-#include "shunt_runtime.h"
-
 // HVC app
 #include "fsm.h"
 #include "hvc_defs.h"
@@ -185,8 +182,8 @@ void DEBUG_Output_ChargerStatus(const volatile uint8_t *status) {
                (d[4] >> 4) & 0x1U, (d[4] >> 5) & 0x1U, (d[4] >> 6) & 0x1U, (d[4] >> 7) & 0x1U);
     PRINT_CHRG("  comm timeout %u, working status %u, init complete %u, temp %d degC",
                (d[5] >> 0) & 0x1U, (d[5] >> 1) & 0x3U, (d[5] >> 3) & 0x1U, (int)d[7] - 40);
-    // Cached value, refreshed every SHUNT_CURRENT_TX_INTERVAL_MS by SendShuntCurrent() (no I2C)
-    PRINT_CHRG("  HVC shunt current: %ld mA", (long)SHUNT_GetShuntCurrent_mA());
+    // Stored value, refreshed every SHUNT_READ_INTERVAL_MS by shunt_runtime (no I2C here)
+    PRINT_CHRG("  HVC shunt current: %ld mA", (long)g_shared.shunt.current_ma);
 #else
     (void)status;
 #endif // DEBUG
@@ -278,10 +275,12 @@ static void PrintFaultLines(bool in_dump) {
     PRINT_FAULT_LINE(imd_fault, "IMD reports an insulation fault");
     PRINT_FAULT_LINE(mst_fault, "MASTERBOARD_FAULT went high");
     PRINT_FAULT_LINE(mst_unhealthy, "MST heartbeat reports errors, faults, or warnings");
-    PRINT_FAULT_LINE(overcurrent, "shunt %ld mA, limit %u A",
-                     (long)SHUNT_GetShuntCurrent_mA(), SHUNT_OVERCURRENT_A);
-    PRINT_FAULT_LINE(reverse_current, "shunt %ld mA, limit -%u A",
-                     (long)SHUNT_GetShuntCurrent_mA(), SHUNT_REVERSE_CURRENT_A);
+    PRINT_FAULT_LINE(overcurrent, "shunt %ld mA, limit %u A, HV_CURRENT_ALERT %d",
+                     (long)g_shared.shunt.current_ma, SHUNT_OVERCURRENT_A,
+                     (int)g_shared.pins.hv_current_alert);
+    PRINT_FAULT_LINE(reverse_current, "shunt %ld mA, limit -%u A, HV_CURRENT_ALERT %d",
+                     (long)g_shared.shunt.current_ma, SHUNT_REVERSE_CURRENT_A,
+                     (int)g_shared.pins.hv_current_alert);
     PRINT_FAULT_LINE(dist_fault, "DIST sent a fault message");
     PRINT_FAULT_LINE(dcdc_fault, "DCDC_ACTIVE went high (DCDC stopped supplying LV)");
     PRINT_FAULT_LINE(supp_fault, "SUPP_ACTIVE high at startup (supp battery not in use)");
@@ -410,7 +409,7 @@ static void PrintMeasurementsReport(void) {
                (long)g_shared.adc.supp_mv, (long)g_shared.adc.lv_current_ma,
                (long)g_shared.adc.dcdc_temp_mc, (long)g_shared.adc.motor_precharge_mv,
                (long)g_shared.adc.mppt_precharge_mv, (long)g_shared.mst_pack_voltage_mv,
-               (long)SHUNT_GetShuntCurrent_mA());
+               (long)g_shared.shunt.current_ma);
 }
 
 /**
@@ -545,7 +544,7 @@ static bool PrintNextDumpSection(void) {
             PRINT_DUMP("timers (ms since each one last started): state_timeout %lu, "
                        "state_delay %lu, lv_powerup_retry %lu, fault_led %lu, "
                        "tel_heartbeat %lu, dist_heartbeat %lu, mst_heartbeat %lu, can_tx %lu, "
-                       "shunt_current_tx %lu, hvc_heartbeat %lu",
+                       "shunt_read %lu, shunt_current_tx %lu, hvc_heartbeat %lu",
                        (unsigned long)(now_ms - g_ticks.state_timeout),
                        (unsigned long)(now_ms - g_ticks.state_delay),
                        (unsigned long)(now_ms - g_ticks.lv_powerup_retry),
@@ -554,12 +553,13 @@ static bool PrintNextDumpSection(void) {
                        (unsigned long)(now_ms - g_ticks.dist_heartbeat),
                        (unsigned long)(now_ms - g_ticks.mst_heartbeat),
                        (unsigned long)(now_ms - g_ticks.can_tx),
+                       (unsigned long)(now_ms - g_ticks.shunt_read),
                        (unsigned long)(now_ms - g_ticks.shunt_current_tx),
                        (unsigned long)(now_ms - g_ticks.hvc_heartbeat));
             break;
         case DUMP_SHUNT:
-            PRINT_DUMP("shunt (last read): %ld nV, %ld mA", (long)SHUNT_GetShuntVoltage_nV(),
-                       (long)SHUNT_GetShuntCurrent_mA());
+            PRINT_DUMP("shunt (last read): %ld nV, %ld mA", (long)g_shared.shunt.voltage_nv,
+                       (long)g_shared.shunt.current_ma);
             break;
         case DUMP_END:
             PRINT_DUMP("end");

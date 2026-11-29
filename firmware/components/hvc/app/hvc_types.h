@@ -15,6 +15,7 @@
 // Runtime
 #include "adc_runtime.h" // ADC_Values
 #include "gpio_runtime.h" // PinLevels
+#include "shunt_runtime.h" // SHUNT_Values
 
 /**
  * @brief Every state of the HVC FSM.
@@ -87,8 +88,8 @@ typedef struct {
 /**
  * @brief Values passed between the FSM and the interrupts.
  *
- * Holds what other boards send over CAN, this pass's ADC measurements and pin levels, and the flags
- * the FSM sets as startup progresses to turn checks on.
+ * Holds what other boards send over CAN, this pass's ADC measurements, pin levels, and shunt
+ * readings, and the flags the FSM sets as startup progresses to turn checks on.
  */
 typedef struct {
     // Received over CAN.
@@ -109,6 +110,8 @@ typedef struct {
     // Bench overrides (tests.c) may write fake values over them before the FSM reads them.
     ADC_Values        adc;                              // This pass's ADC readings, in real units
     PinLevels         pins;                             // This pass's polled input pin levels
+    // This pass's shunt readings. Also read by the GPIO interrupt (FSM_HvCurrentAlertCallback())
+    volatile SHUNT_Values shunt;
 
     // FSM bookkeeping. Written by the main loop.
     volatile bool     mst_irq_armed;                    // Read by the GPIO interrupt
@@ -141,7 +144,8 @@ typedef struct {
 
     // Periodic tasks. Run every pass, in any state.
     uint32_t can_tx;           // Periodic CAN transmit
-    uint32_t shunt_current_tx; // Shunt current read and transmit
+    uint32_t shunt_read;       // Shunt current read over I2C (shunt_runtime.c)
+    uint32_t shunt_current_tx; // Shunt current transmit
     uint32_t hvc_heartbeat;    // HVC heartbeat and commit hash transmit
     uint32_t report;           // Debug output reports ([MEAS], [PINS], [HB])
     uint32_t dump;             // Periodic debug output dump

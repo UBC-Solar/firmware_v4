@@ -104,9 +104,11 @@ void HVC_Init(
  * anything outside the USER CODE sections when it regenerates main.c.
  *
  * Runs the FSM, or the test HVC_TEST picks in hvc_defs.h instead (TESTS_RunSelected(), tests.c).
- * With the FSM, in order: converts the ADC once into g_shared.adc and the input pins once into
- * g_shared.pins, so the FSM and CAN use the same values all pass; TESTS_BenchFakeInputs() (tests.c)
- * writes the BENCH OVERRIDES' fake inputs (hvc_defs.h) over those values; then the FSM runs.
+ * With the FSM, in order: converts the ADC once into g_shared.adc, the input pins once into
+ * g_shared.pins, and the shunt monitor's latest reading once into g_shared.shunt (shunt_runtime
+ * reads the chip when a read is due), so the FSM and CAN use the same values all pass;
+ * TESTS_BenchFakeInputs() (tests.c) writes the BENCH OVERRIDES' fake inputs (hvc_defs.h) over those
+ * values; then the FSM runs.
  *
  * The watchdog is refreshed in the main loop.
  * If a pass takes longer than the watchdog timeout, the watchdog resets the HVC, and FSM_Init()
@@ -119,6 +121,8 @@ void HVC_Main(void) {
     ADC_Runtime_ProcessReadings();
     g_shared.adc = ADC_Runtime_GetValues(); // Read once, so the FSM and CAN use the same values
     g_shared.pins = GPIO_Runtime_Read(); // Read once, so the FSM uses the same levels all pass
+    SHUNT_ProcessReadings();
+    g_shared.shunt = SHUNT_GetValues(); // Read once, so the FSM and CAN use the same values
     TESTS_BenchFakeInputs(); // Bench overrides replace this pass's inputs before the FSM runs
     FSM_Run();
 #endif // (HVC_TEST != TEST_NONE)

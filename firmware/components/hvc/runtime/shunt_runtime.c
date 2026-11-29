@@ -1,6 +1,7 @@
 #include "shunt_runtime.h"
 
 #include "debug_io.h"
+#include "fsm.h" // FSM_TimerElapsed(), g_ticks
 #include "i2c_driver.h"
 #include "stm32f1xx_hal_def.h"
 #include "stm32f1xx_hal_i2c.h"
@@ -88,10 +89,10 @@ static void Shunt_Write_Config(void) {
 static void Shunt_Write_ADC_Config(void) {
     // ADC_CONFIG register (0x01), 16-bit, reset = 0xFB68
     //
-    // Bits 15:12  MODE   = 0xF  — continuous bus + shunt + temperature
-    // Bits 11:9   VBUSCT = 5    — 1052 µs bus voltage conversion time
+    // Bits 15:12  MODE   = 0xA  — continuous shunt voltage only
+    // Bits 11:9   VBUSCT = 5    — 1052 µs bus voltage conversion time (not used in this mode)
     // Bits  8:6   VSHCT  = 5    — 1052 µs shunt voltage conversion time
-    // Bits  5:3   VTCT   = 5    — 1052 µs temperature conversion time
+    // Bits  5:3   VTCT   = 5    — 1052 µs temperature conversion time (not used in this mode)
     // Bits  2:0   AVG    = 1    — 4 samples averaged
 
     // Setup for Continuous shunt voltage measurement, 1052 µs conversion time, 4 samples averaged
@@ -110,9 +111,10 @@ static void Shunt_Write_ADC_Config(void) {
  * @brief Write the DIAG_ALRT register (0x0B) to configure alert latch and slow-alert behaviour.
  */
 static void Shunt_Write_Diagnostic_Flags(void) {
-    // DIAG_ALRT register (0x0B), 16-bit, reset = 0x0001 Bit 15: ALATCH = 1 - Latches alert pin
-    // until read, we never read it so it's kept high until
-    //         a power cycle
+    // DIAG_ALRT register (0x0B), 16-bit, reset = 0x0001
+    // Bit 15: ALATCH = 1 - Latches the alert pin until this register is read.
+    //         Nothing reads it, so after an alert the pin stays active until the shunt monitor is
+    //         power-cycled. Do not add a read of DIAG_ALRT: it releases the latch.
     // Bit 13: SLOWALERT = 1 - Internal alert is done after averaging, not before on every sample
     // Bit  0: MEMSTAT = 1 - reads 1 when trim memory is healthy (reset default).
 
@@ -231,21 +233,27 @@ int32_t SHUNT_GetShuntCurrent_mA(void) {
     return shunt_current_mA;
 }
 
-bool SHUNT_IsOvercurrent(void) {
-    uint8_t buffer[2] = {0};
-
-    // read DIAG_ALRT register — 2 bytes, big-endian
-    I2C_MemRead(SHUNT_I2C_ADDRESS, SHUNT_REG_DIAG_ALRT, buffer, 2, I2C_IDLE);
-
-    // reassemble big-endian bytes into 16-bit value
-    uint16_t diag_alrt = ((uint16_t)buffer[0] << 8) | buffer[1];
-
-    DEBUG_IO_print("Shunt DIAG_ALRT: 0x%04X\n\r", diag_alrt);
-
-    // check bit 6 — SOVL flag — overcurrent
-    if (diag_alrt & (1U << 6)) {
-        return true;
+/**
+ * @brief Read the shunt monitor when a read is due — call once per pass, from the main loop.
+ *        A read is due every SHUNT_READ_INTERVAL_MS.
+ *        Uses blocking I2C (about 0.5 ms per read); on other passes it does nothing.
+ */
+void SHUNT_ProcessReadings(void) {
+    if (FSM_TimerElapsed(SHUNT_READ_INTERVAL_MS, &g_ticks.shunt_read)) {
+        SHUNT_ReadShuntVoltage(); // Blocking read; SHUNT_ProcessShuntVoltage() converts it
     }
-    return false;  // bit 5 — SUVL flag — undercurrent
+}
+
+/**
+ * @brief Get the latest shunt values.
+ * @return The values from the last read, in engineering units.
+ */
+SHUNT_Values SHUNT_GetValues(void) {
+    SHUNT_Values values;
+
+    values.voltage_nv = shunt_voltage_nV;
+    values.current_ma = shunt_current_mA;
+
+    return values;
 }
 

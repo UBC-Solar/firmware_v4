@@ -17,9 +17,6 @@
 // Common
 #include "git_version.h"
 
-// Runtime
-#include "shunt_runtime.h"
-
 // HVC app
 #include "debug_output.h"
 #include "fsm.h"
@@ -170,15 +167,11 @@ static void SendFaults(void) {
 /**
  * @brief Sends the HV current measured by the shunt (SHUNT_CURRENT_ID).
  *
- * Sends the last finished reading.
- * The new read finishes later in the I2C interrupt, so the value sent is from the previous call.
- * Current is in mA; negative means reverse current (charging the pack).
- *
- * Side effects: starts a new shunt read over I2C.
+ * Current is in mA, from g_shared.shunt (read by shunt_runtime every SHUNT_READ_INTERVAL_MS).
+ * Negative means reverse current (charging the pack).
  */
 static void SendShuntCurrent(void) {
-    SHUNT_ReadShuntVoltage(); // Starts a new shunt read
-    int32_t current_ma = SHUNT_GetShuntCurrent_mA(); // Most recently calculated current
+    int32_t current_ma = g_shared.shunt.current_ma;
     CAN_TxMessage_t tx_message = {0};
 
     tx_message.tx_header.StdId = SHUNT_CURRENT_ID;

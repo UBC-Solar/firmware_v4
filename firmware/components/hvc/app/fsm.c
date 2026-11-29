@@ -26,9 +26,6 @@
 // Drivers
 #include "gpio_driver.h"
 
-// Runtime
-#include "shunt_runtime.h"
-
 // HVC app
 #include "can_messages.h"
 #include "debug_output.h"
@@ -50,9 +47,10 @@ static void LvPowerup(void);
 static void Monitoring(void);
 static void Fault(void);
 
-// Fault, heartbeat, and supp battery checks
+// Fault, heartbeat, shunt current, and supp battery checks
 static void CheckStartupFaultPins(void);
 static void CheckHeartbeats(void);
+static void CheckShuntCurrent(void);
 static void CheckSuppVoltage(void);
 
 // ==== Global variables ====
@@ -92,20 +90,22 @@ void FSM_Init(void) {
  * @brief Runs one pass of the FSM. Call from HVC_Main() every pass.
  *
  * In order: prints the debug output (DEBUG_Output_Run(), debug_output.c), checks heartbeat
- * timeouts, switches to STATE_FAULT if any fault flag is set, sends periodic CAN messages, updates
- * the supp-low LED, then runs the current state's function.
+ * timeouts and the shunt current, switches to STATE_FAULT if any fault flag is set, sends periodic
+ * CAN messages, updates the supp-low LED, then runs the current state's function.
  *
  * A fault reaches STATE_FAULT one of two ways.
  * A state that finds a fault sets its flag and goes to STATE_FAULT itself, in the same pass.
  * An interrupt only sets a flag; the FSM_AnyFaultActive() check here then moves to STATE_FAULT
  * on the next pass.
  *
- * Side effects: may set heartbeat timeout flags and change g_state.
+ * Side effects: may set heartbeat timeout flags, overcurrent, or reverse_current, and change
+ * g_state.
  */
 void FSM_Run(void) {
     DEBUG_Output_Run(); // First, so it sees this pass's flags before anything clears them
 
     CheckHeartbeats();
+    CheckShuntCurrent();
 
     if (FSM_AnyFaultActive()) {
         g_state = STATE_FAULT;
@@ -698,18 +698,30 @@ void FSM_MstFaultCallback(bool armed) {
 }
 
 /**
- * @brief Handles the shunt monitor alert going high: sets the overcurrent or reverse current fault.
+ * @brief Handles the shunt monitor alert going high: sets the overcurrent or the reverse current
+ *        fault, never both.
  *
- * Reads the shunt monitor's alert register to tell which limit was crossed.
+ * The alert means the pack current crossed one of the shunt monitor's limits, but not which one.
+ * Which one is only in the shunt monitor's alert register (DIAG_ALRT), and reading it would release
+ * the latched alert pin, so nothing reads it.
+ * The direction of the last shunt reading (g_shared.shunt.current_ma) picks the fault: negative is
+ * reverse current, zero or positive is overcurrent.
+ * That reading is from just before the alert, so the pick is wrong if the current changed direction
+ * since then (within about SHUNT_READ_INTERVAL_MS).
+ * Does nothing once either fault is set.
  * Called from the GPIO interrupt, and from CheckStartupFaultPins() if already high at startup.
  *
- * Side effects: sets g_fault_flags.overcurrent or g_fault_flags.reverse_current.
+ * Side effects: may set g_fault_flags.overcurrent or g_fault_flags.reverse_current.
  */
 void FSM_HvCurrentAlertCallback(void) {
-    if (SHUNT_IsOvercurrent()) {
-        g_fault_flags.overcurrent = true;
-    } else {
+    if (g_fault_flags.overcurrent || g_fault_flags.reverse_current) {
+        return; // Already reported: only one of the two is ever set
+    }
+
+    if (g_shared.shunt.current_ma < 0) {
         g_fault_flags.reverse_current = true;
+    } else {
+        g_fault_flags.overcurrent = true;
     }
 }
 
@@ -732,7 +744,7 @@ void FSM_DcdcFaultCallback(bool armed) {
 // ==== Helpers ====
 // Small functions used by the states and FSM_Run().
 // Grouped by topic: general ones first (Timing, Faults), then in hvc_defs.h order (Heartbeats,
-// Supplemental battery, Contactors).
+// HV current shunt, Supplemental battery, Contactors).
 // Debug output helpers are in debug_output.c.
 
 // --- Timing ---
@@ -784,6 +796,9 @@ bool FSM_AnyFaultActive(void) {
  * MASTERBOARD_FAULT is skipped: MST holds it high during the startup handshake.
  * DCDC_ACTIVE is skipped: it is high until HvConnect().
  * SUPP_ACTIVE (active-low) must be low: the supp battery powers the HVC until HvConnect().
+ * HV_CURRENT_ALERT high means the shunt monitor's alert is still latched from before this start
+ * (the STM restarted, but the shunt monitor kept its power): the shunt reading is about 0 by now,
+ * so it is reported as overcurrent, whichever limit was crossed.
  * Called once from Reset().
  *
  * Side effects: may set g_fault_flags.estop, imd_fault, overcurrent, reverse_current,
@@ -858,6 +873,36 @@ static void CheckHeartbeats(void) {
 
     if (g_shared.mst_heartbeat_check_enabled && !g_shared.mst_healthy) {
         g_fault_flags.mst_unhealthy = true;
+    }
+}
+
+// --- HV current shunt ---
+
+/**
+ * @brief Sets the overcurrent or the reverse current fault from this pass's shunt reading, never
+ *        both.
+ *
+ * The STM's own check, as a backup to the shunt monitor's alert pin
+ * (FSM_HvCurrentAlertCallback()): a reading past SHUNT_OVERCURRENT_A or SHUNT_REVERSE_CURRENT_A
+ * sets that fault, even if the alert never reaches the STM.
+ * Does nothing once either fault is set.
+ * Called by FSM_Run() every pass.
+ *
+ * Side effects: may set g_fault_flags.overcurrent or g_fault_flags.reverse_current.
+ */
+static void CheckShuntCurrent(void) {
+    if (g_fault_flags.overcurrent || g_fault_flags.reverse_current) {
+        return; // Already reported: only one of the two is ever set
+    }
+
+    // The alert interrupt picks from this same reading, so if it fires during this check it sets
+    // the same fault as here, never the other one
+    int32_t current_ma = g_shared.shunt.current_ma;
+
+    if (current_ma > (int32_t)(SHUNT_OVERCURRENT_A * 1000U)) {
+        g_fault_flags.overcurrent = true;
+    } else if (current_ma < -(int32_t)(SHUNT_REVERSE_CURRENT_A * 1000U)) {
+        g_fault_flags.reverse_current = true;
     }
 }
 

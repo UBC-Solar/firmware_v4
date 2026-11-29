@@ -103,7 +103,22 @@ int32_t SHUNT_GetShuntVoltage_nV(void);
 int32_t SHUNT_GetShuntCurrent_mA(void);
 
 /**
- * @brief Read DIAG_ALRT register and determine if overcurrent triggered the alert.
- * @return true if overcurrent, false if undercurrent.
+ * @brief The shunt monitor's latest reading, in the units it measures.
  */
-bool SHUNT_IsOvercurrent(void);
+typedef struct {
+    int32_t voltage_nv; // Voltage across the shunt (nV); negative = reverse current
+    int32_t current_ma; // Pack current (mA); negative = reverse current (into the pack)
+} SHUNT_Values;
+
+/**
+ * @brief Read the shunt monitor when a read is due — call once per pass, from the main loop.
+ *        A read is due every SHUNT_READ_INTERVAL_MS.
+ *        Uses blocking I2C (about 0.5 ms per read); on other passes it does nothing.
+ */
+void SHUNT_ProcessReadings(void);
+
+/**
+ * @brief Get the latest shunt values.
+ * @return The values from the last read, in engineering units.
+ */
+SHUNT_Values SHUNT_GetValues(void);

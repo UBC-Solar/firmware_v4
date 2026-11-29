@@ -139,7 +139,7 @@
 // Message IDs are in can_messages.h.
 
 #define CAN_TX_INTERVAL_MS              200U // State, faults, measurements, precharge
-#define SHUNT_CURRENT_TX_INTERVAL_MS    10U  // HV shunt current read + send (100 Hz)
+#define SHUNT_CURRENT_TX_INTERVAL_MS    10U  // HV shunt current send (100 Hz)
 #define LV_POWERUP_RETRY_MS             500U // LV power-up request resend interval
 
 // ==== Heartbeats ====
@@ -154,7 +154,13 @@
 
 // ==== HV current shunt ====
 // Pack current is measured across a shunt resistor by a shunt monitor chip, read over I2C.
-// The chip raises HV_CURRENT_ALERT when the current passes one of the fault limits below.
+// Positive current leaves the pack; negative (reverse) current goes into it.
+// A current past one of the fault limits below is caught two ways:
+//   The chip raises HV_CURRENT_ALERT, and keeps it raised (latched) until it is power-cycled.
+//   The pin's interrupt sets the fault, picked by the direction of the STM's last reading.
+//   The STM checks its own reading against the same limits, as a backup to the pin.
+// Only one of the overcurrent and reverse current faults is ever set.
+// The chip's alert register (DIAG_ALRT) is never read: a read would release the latched pin.
 // Register map and ADC-range-dependent values are in shunt_runtime.h.
 
 #define SHUNT_MONITOR_INA228            1
@@ -170,7 +176,10 @@
 // Shunt resistor value in nano-ohms (Thx Bryan Cady of Moment Energy!)
 #define SHUNT_RESISTANCE_NOHMS          100496
 
-// --- Fault limits (shunt monitor alert) ---
+// Time between shunt current reads over I2C (100 Hz). One read takes about 0.5 ms.
+#define SHUNT_READ_INTERVAL_MS          10U
+
+// --- Fault limits (shunt monitor alert, and the STM's own check) ---
 #define SHUNT_OVERCURRENT_A             60U // Positive overcurrent limit (A)
 #define SHUNT_REVERSE_CURRENT_A         20U // Reverse current magnitude limit (A)
 

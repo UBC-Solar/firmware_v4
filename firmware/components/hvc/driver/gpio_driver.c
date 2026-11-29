@@ -73,8 +73,8 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
             break;
 
         case HV_CURRENT_ALERT_Pin:
-            // Shunt monitor alert, pack current past a limit: the callback reads the shunt monitor
-            // and sets the overcurrent or reverse current fault
+            // Shunt monitor alert, pack current past a limit: the callback sets the overcurrent or
+            // reverse current fault, picked by the direction of the last shunt reading
             if (HAL_GPIO_ReadPin(HV_CURRENT_ALERT_GPIO_Port, HV_CURRENT_ALERT_Pin) ==
                 GPIO_PIN_SET) {
                 FSM_HvCurrentAlertCallback();

@@ -53,8 +53,6 @@ typedef enum {
  * cleared, so a flag stays set until the HVC resets.
  * SendFaults() sends them over CAN, one bit each in this order: adding or moving a flag changes the
  * CAN layout (see can_messages.h).
- * Two bits of that message are unused, where dcdc_fault and supp_fault were before they became
- * warnings (see SendFaults()).
  * Every field must be a bool: FSM_AnyFaultActive() reads the struct as a list of bools.
  */
 typedef struct {
@@ -73,7 +71,6 @@ typedef struct {
     bool tel_startup_timeout;
     bool mst_handshake_timeout;
     bool mst_status_check_timeout;
-    bool hv_connect_timeout;
     bool open_discharge_relay_timeout;
     bool motor_precharge_timeout;
     bool mppt_precharge_timeout;
@@ -89,13 +86,14 @@ typedef struct {
  * @brief Every condition the HVC reports but keeps running with, one bool each.
  *
  * A warning never changes the FSM state.
- * Like fault flags, warnings are only set, never cleared, so one stays set until the HVC resets.
+ * Unlike fault flags, a warning follows its pin: it is set while the problem is there, and cleared
+ * when the pin goes back to normal or when the FSM turns its check off.
  * SendWarnings() sends them over CAN, one bit each in this order: adding or moving a warning
  * changes the CAN layout (see can_messages.h).
  */
 typedef struct {
-    bool dcdc_dropout; // LV supply swapped from the DCDC back to supp while the pack is connected
-    bool supp_dropout; // Supp battery not in use at startup
+    bool dcdc_dropout; // DCDC not in use while the pack is connected (DCDC_ACTIVE high)
+    bool supp_dropout; // Supp battery not in use before POS closes (SUPP_ACTIVE high)
 } WarningFlags;
 
 /**
@@ -129,6 +127,7 @@ typedef struct {
     // FSM bookkeeping. Written by the main loop.
     volatile bool     mst_irq_armed;                    // Read by the GPIO interrupt
     volatile bool     dcdc_irq_armed;                   // Read by the GPIO interrupt
+    volatile bool     supp_irq_armed;                   // Read by the GPIO interrupt
     // TEL + DIST heartbeat checks, enabled after STATE_TEL_STARTUP
     bool              tel_dist_heartbeat_check_enabled;
     // MST heartbeat check, enabled after STATE_MST_STATUS_CHECK

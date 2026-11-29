@@ -79,13 +79,29 @@
 #define IGNORE_MST_FAULT                false  // Fault pin going high after startup doesn't fault
 
 // --- TEL ---
-// Ideas, not implemented yet:
-//   FAKE_TEL_HEARTBEAT     - fake CAN (heartbeat)
+// While the heartbeat is faked, the real TEL's heartbeat is ignored.
+// Times are measured from when the fake TEL starts (the FSM first reaching STATE_TEL_STARTUP).
+
+// Heartbeat
+#define FAKE_TEL_HEARTBEAT              false  // Fakes CAN (heartbeat)
+#define FAKE_TEL_HEARTBEAT_PERIOD_MS    1000   // Send period, like the real TEL
+#define FAKE_TEL_HEARTBEAT_STOP_AFTER_MS 0     // Stops this long after start (0 = never)
 
 // --- DIST ---
-// Ideas, not implemented yet:
-//   FAKE_DIST_DATA         - fake CAN (heartbeat + LV power-up reply)
-//   IGNORE_DIST_FAULT      - don't fault on the DIST fault CAN message
+// Each part can be faked on its own; the real DIST's matching part is then ignored.
+// Times are measured from when the fake DIST starts (the FSM first reaching STATE_TEL_STARTUP).
+
+// Heartbeat
+#define FAKE_DIST_HEARTBEAT             false  // Fakes CAN (heartbeat)
+#define FAKE_DIST_HEARTBEAT_PERIOD_MS   500    // Send period, like the real DIST
+#define FAKE_DIST_HEARTBEAT_STOP_AFTER_MS 0    // Stops this long after start (0 = never)
+
+// LV power-up reply
+#define FAKE_DIST_LV_POWERUP_ACK        false  // Fakes CAN (LV power-up reply, in STATE_LV_POWERUP)
+#define FAKE_DIST_LV_POWERUP_ACK_PERIOD_MS 500 // Send period, like the real DIST
+
+// Ignored faults
+#define IGNORE_DIST_FAULT               false  // DIST fault CAN message doesn't fault
 
 // --- HVC ---
 
@@ -115,7 +131,7 @@
 #define SHOW_TESTS                      true  // [TEST]  Hardware test running, its results
 #define SHOW_STATES                     true  // [STATE] Every state change
 #define SHOW_FAULTS                     true  // [FAULT] Each fault once, with its cause and value
-#define SHOW_WARNINGS                   true  // [WARN]  Each warning once, with its cause
+#define SHOW_WARNINGS                   true  // [WARN]  Each warning turning on or off, with cause
 #define SHOW_CHARGER                    true  // [CHRG]  Charger status frames (CHARGE_BATTERY only)
 
 // --- For debugging (off by default) ---
@@ -191,8 +207,8 @@
 #define ADC_ERROR_BIAS                  0 // ADC bits
 
 // ==== Supplemental battery ====
-// The supp battery powers the LV side until HV_CONNECT, when the DCDC takes over.
-// If it is not in use at startup, the HVC sets the supp_dropout warning and carries on.
+// The supp battery powers the LV side until POS closes in HV_CONNECT, when the DCDC takes over.
+// While it is not in use before then, the HVC sets the supp_dropout warning and carries on.
 // Its voltage reaches the ADC through a resistor divider (scaled back up in adc_runtime.c);
 // SUPP_LOW_LED turns on when it reads low.
 
@@ -226,8 +242,6 @@
 #define TEL_STARTUP_TIMEOUT_MS          3000U
 #define MST_HANDSHAKE_TIMEOUT_MS        5000U // MST holds its fault pin high ~2 s at startup
 #define MST_STATUS_CHECK_TIMEOUT_MS     3000U
-// 3 contactor waits + 3 s
-#define HV_CONNECT_TIMEOUT_MS           (3U * CONTACTOR_SETTLE_MS + 3000U)
 #define OPEN_DISCHARGE_RELAY_TIMEOUT_MS 3000U
 // Motor and MPPT precharge: 3 s after the minimum precharge time
 #define MOTOR_PRECHARGE_TIMEOUT_MS      (MOTOR_PRECHARGE_MIN_MS + 3000U)
@@ -281,8 +295,9 @@
 
 // ==== DCDC ====
 // The DCDC turns pack voltage into the LV supply once the pack is connected.
-// If it drops out after that, the LV supply swaps back to the supp battery: the HVC sets the
-// dcdc_dropout warning and keeps running.
+// While it is not in use after that (it never took over, or dropped out), the LV supply is on the
+// supp battery: the HVC sets the dcdc_dropout warning and keeps running.
+// The warning clears when the DCDC takes over again.
 // Its thermistor temperature is checked in STATE_MONITORING.
 
 #define DCDC_TEMP_MAX_MC                80000

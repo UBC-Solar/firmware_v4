@@ -178,7 +178,9 @@ void FSM_Run(void) {
  *        starting position.
  *
  * Runs once, on the first pass.
- * CheckStartupFaultPins() runs first, before any output is set, and reads this pass's pins, after
+ * First arms the SUPP_ACTIVE interrupt (supp_irq_armed): the supp battery should power the LV side
+ * until HvConnect() closes POS.
+ * Then CheckStartupFaultPins() runs, before any output is set, and reads this pass's pins, after
  * TESTS_BenchFakeInputs().
  * Then opens all contactors, sets DISCHARGE_TOGGLE_OFF low (the discharge relay stays closed, see
  * OpenDischargeRelay()), turns fans, MPPT, and DIST off, and sets IMD_CTRL.
@@ -190,6 +192,7 @@ void FSM_Run(void) {
  * Exit State: STATE_FAULT
  */
 static void Reset(void) {
+    g_shared.supp_irq_armed = true; // Before CheckStartupFaultPins(), which reads SUPP_ACTIVE
     CheckStartupFaultPins();
 
     FSM_OpenAllContactors();
@@ -353,18 +356,17 @@ static void FansPowerup(void) {
 /**
  * @brief Closes the NEG then POS contactors, waiting CONTACTOR_SETTLE_MS before and after each.
  *
- * Once the contactors are closed, the power-path prioritizer switches the LV supply from the supp
- * battery to the DCDC.
+ * Once POS closes, the power-path prioritizer switches the LV supply from the supp battery to the
+ * DCDC.
  * DCDC_ACTIVE and SUPP_ACTIVE are active-low: low = in use.
- * On exit, arms the DCDC_ACTIVE interrupt (dcdc_irq_armed), so a later high sets the dcdc_dropout
- * warning.
+ * Just before closing POS, disarms the SUPP_ACTIVE interrupt (supp_irq_armed) and clears the
+ * supp_dropout warning: SUPP_ACTIVE going high is the normal swap from here on.
+ * On exit, arms the DCDC_ACTIVE interrupt (dcdc_irq_armed), then sets the dcdc_dropout warning from
+ * this pass's DCDC_ACTIVE level, since a DCDC that never took over makes no edge.
+ * A DCDC that is not in use is only a warning: the HVC carries on either way.
  *
- * Exit Condition: POS closed at least CONTACTOR_SETTLE_MS ago, DCDC_ACTIVE low and SUPP_ACTIVE
- *                 high.
+ * Exit Condition: POS closed at least CONTACTOR_SETTLE_MS ago.
  * Exit State: STATE_OPEN_DISCHARGE_RELAY
- *
- * Exit Condition: HV_CONNECT_TIMEOUT_MS elapsed.
- * Exit State: STATE_FAULT
  */
 static void HvConnect(void) {
     static bool neg_closed = false;
@@ -378,31 +380,24 @@ static void HvConnect(void) {
     }
 
     if (neg_closed && !pos_closed && FSM_TimerElapsed(CONTACTOR_SETTLE_MS, &g_ticks.state_delay)) {
+        // Disarm first, so the interrupt cannot set the warning again after it is cleared
+        g_shared.supp_irq_armed = false;
+        g_warning_flags.supp_dropout = false;
         GPIO_Write(POS_CTRL_GPIO_Port, POS_CTRL_Pin, CONTACTOR_CLOSE);
         pos_closed = true;
-        PRINT_STEP("POS closed");
+        PRINT_STEP("POS closed, supp dropout check off");
     }
 
-    // FSM_TimerElapsed() last, so it only runs once the pins are right (see FSM_TimerElapsed())
-    if (pos_closed &&
-        (g_shared.pins.dcdc_active == GPIO_PIN_RESET) &&
-        (g_shared.pins.supp_active == GPIO_PIN_SET) &&
-        FSM_TimerElapsed(CONTACTOR_SETTLE_MS, &g_ticks.state_delay)) {
+    if (pos_closed && FSM_TimerElapsed(CONTACTOR_SETTLE_MS, &g_ticks.state_delay)) {
+        // Arm first, so an edge after this pass's pin read is still caught by the interrupt
         g_shared.dcdc_irq_armed = true;
-        PRINT_STEP("DCDC took over from supp, DCDC fault check armed");
+        FSM_DcdcDropoutCallback(g_shared.pins.dcdc_active, g_shared.dcdc_irq_armed);
+        PRINT_STEP("DCDC dropout check armed");
         neg_closed = false;
         pos_closed = false;
         g_ticks.state_timeout = HAL_GetTick();
         g_ticks.state_delay = HAL_GetTick();
         g_state = STATE_OPEN_DISCHARGE_RELAY;
-        return;
-    }
-
-    if (FSM_TimerElapsed(HV_CONNECT_TIMEOUT_MS, &g_ticks.state_timeout)) {
-        neg_closed = false;
-        pos_closed = false;
-        g_fault_flags.hv_connect_timeout = true;
-        g_state = STATE_FAULT;
         return;
     }
 }
@@ -642,10 +637,12 @@ static void Monitoring(void) {
  * The fans are left on to keep cooling.
  * Has no exit; the HVC stays here until it is reset.
  *
- * Side effects: disarms the DCDC_ACTIVE interrupt (dcdc_irq_armed).
+ * Side effects: disarms the DCDC_ACTIVE interrupt (dcdc_irq_armed) and clears the dcdc_dropout
+ * warning.
  */
 static void Fault(void) {
     g_shared.dcdc_irq_armed = false; // Opening the contactors drops the DCDC: not a DCDC dropout
+    g_warning_flags.dcdc_dropout = false; // After disarming, so the interrupt cannot set it again
     FSM_OpenAllContactors();
     // Discharge relay coil off, in case STATE_FAULT came mid-pulse (see OpenDischargeRelay())
     GPIO_Write(DISCHARGE_TOGGLE_OFF_GPIO_Port, DISCHARGE_TOGGLE_OFF_Pin, GPIO_PIN_RESET);
@@ -663,8 +660,10 @@ static void Fault(void) {
 // Each one only sets its fault flag (FSM_EstopCallback() also turns on ESTOP_LED): FSM_Run() sees
 // the flag and goes to STATE_FAULT on the next pass.
 // Nothing prints here: the fault is printed from the main loop (debug_output.c).
-// FSM_DcdcDropoutCallback() is the exception: it sets a warning, so the FSM keeps running.
-// FSM_MstFaultCallback() and FSM_DcdcDropoutCallback() do nothing until the FSM arms them.
+// FSM_DcdcDropoutCallback() and FSM_SuppDropoutCallback() are the exception: they are called on
+// both edges with the pin's level, and set or clear a warning to match it.
+// A warning never changes the state, so the FSM keeps running.
+// FSM_MstFaultCallback() and the two dropout callbacks do nothing until the FSM arms them.
 
 /**
  * @brief Handles ESTOP going high: turns on ESTOP_LED and sets the estop fault.
@@ -734,21 +733,47 @@ void FSM_HvCurrentAlertCallback(void) {
 }
 
 /**
- * @brief Handles DCDC_ACTIVE going high: sets the DCDC dropout warning if it is armed.
+ * @brief Follows DCDC_ACTIVE: the DCDC dropout warning is on while it is high and off while it is
+ *        low, if the check is armed.
  *
- * DCDC_ACTIVE going high while the pack is connected means the LV supply swapped from the DCDC back
- * to the supp battery.
+ * DCDC_ACTIVE high while the pack is connected means the DCDC is not supplying the LV side (it
+ * never took over, or it dropped out and the supply swapped back to the supp battery).
+ * Low again means the DCDC took over again.
  * That is a warning, not a fault: the contactors stay closed and the HVC keeps running on supp.
- * DCDC_ACTIVE is active-low and only goes low once the contactors close in HvConnect(), so the GPIO
- * interrupt passes g_shared.dcdc_irq_armed, which only becomes true in HvConnect().
+ * DCDC_ACTIVE is active-low and is high until POS closes, so the check is only armed
+ * (g_shared.dcdc_irq_armed) from the end of HvConnect() until Fault().
+ * Called from the GPIO interrupt on both edges, and once from HvConnect() when it arms the check.
  *
- * Side effects: sets g_warning_flags.dcdc_dropout.
+ * Side effects: sets or clears g_warning_flags.dcdc_dropout.
  *
- * @param armed true to record the warning, false to ignore this edge.
+ * @param level DCDC_ACTIVE's level: GPIO_PIN_SET (high) or GPIO_PIN_RESET (low).
+ * @param armed true to follow the pin, false to ignore it.
  */
-void FSM_DcdcDropoutCallback(bool armed) {
+void FSM_DcdcDropoutCallback(GPIO_PinState level, bool armed) {
     if (armed) {
-        g_warning_flags.dcdc_dropout = true;
+        g_warning_flags.dcdc_dropout = (level == GPIO_PIN_SET); // High = DCDC not in use
+    }
+}
+
+/**
+ * @brief Follows SUPP_ACTIVE: the supp dropout warning is on while it is high and off while it is
+ *        low, if the check is armed.
+ *
+ * SUPP_ACTIVE high before the contactors close means the supp battery is not supplying the LV side.
+ * Low again means the supp battery is in use again.
+ * That is a warning, not a fault: startup carries on.
+ * SUPP_ACTIVE is active-low and goes high on purpose once POS closes and the DCDC takes over, so
+ * the check is only armed (g_shared.supp_irq_armed) from Reset() until HvConnect() closes POS.
+ * Called from the GPIO interrupt on both edges, and once from CheckStartupFaultPins().
+ *
+ * Side effects: sets or clears g_warning_flags.supp_dropout.
+ *
+ * @param level SUPP_ACTIVE's level: GPIO_PIN_SET (high) or GPIO_PIN_RESET (low).
+ * @param armed true to follow the pin, false to ignore it.
+ */
+void FSM_SuppDropoutCallback(GPIO_PinState level, bool armed) {
+    if (armed) {
+        g_warning_flags.supp_dropout = (level == GPIO_PIN_SET); // High = supp not in use
     }
 }
 
@@ -808,7 +833,8 @@ bool FSM_AnyFaultActive(void) {
  * MASTERBOARD_FAULT is skipped: MST holds it high during the startup handshake.
  * DCDC_ACTIVE is skipped: it is high until HvConnect().
  * SUPP_ACTIVE (active-low) should be low: the supp battery powers the HVC until HvConnect().
- * If it is high, that sets the supp_dropout warning, not a fault, and startup carries on.
+ * If it is high, that sets the supp_dropout warning, not a fault, and startup carries on; the
+ * warning clears if SUPP_ACTIVE goes low later (FSM_SuppDropoutCallback()).
  * HV_CURRENT_ALERT high means the shunt monitor's alert is still latched from before this start
  * (the STM restarted, but the shunt monitor kept its power): the shunt reading is about 0 by now,
  * so it is reported as overcurrent, whichever limit was crossed.
@@ -829,9 +855,8 @@ static void CheckStartupFaultPins(void) {
     if (g_shared.pins.hv_current_alert == GPIO_PIN_SET) {
         FSM_HvCurrentAlertCallback();
     }
-    if (g_shared.pins.supp_active == GPIO_PIN_SET) {
-        g_warning_flags.supp_dropout = true; // A warning, not a fault: startup carries on
-    }
+    // A warning, not a fault: startup carries on
+    FSM_SuppDropoutCallback(g_shared.pins.supp_active, g_shared.supp_irq_armed);
 }
 
 // --- Heartbeats ---

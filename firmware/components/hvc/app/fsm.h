@@ -33,7 +33,8 @@ void FSM_EstopCallback(void);
 void FSM_ImdFaultCallback(void);
 void FSM_MstFaultCallback(bool armed);
 void FSM_HvCurrentAlertCallback(void);
-void FSM_DcdcDropoutCallback(bool armed);
+void FSM_DcdcDropoutCallback(GPIO_PinState level, bool armed);
+void FSM_SuppDropoutCallback(GPIO_PinState level, bool armed);
 
 // Helpers used across the HVC app
 bool FSM_TimerElapsed(uint32_t interval_ms, uint32_t *last_tick);

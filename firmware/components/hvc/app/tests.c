@@ -33,9 +33,14 @@
 // True if any part of MST is faked
 #define FAKE_MST_ANY (FAKE_MST_FAULT_PIN || FAKE_MST_HEARTBEAT || FAKE_MST_PACK_VOLTAGE)
 
-// True if a fake measures time from the fake MST's start (TimeSince())
+// True if any part of DIST is faked
+#define FAKE_DIST_ANY (FAKE_DIST_HEARTBEAT || FAKE_DIST_LV_POWERUP_ACK)
+
+// True if a fake measures time from its fake board's start (TimeSince())
 #define USES_TIME_SINCE                                                                           \
-    (FAKE_MST_FAULT_PIN || (FAKE_MST_HEARTBEAT && (FAKE_MST_HEARTBEAT_STOP_AFTER_MS > 0)))
+    (FAKE_MST_FAULT_PIN || (FAKE_MST_HEARTBEAT && (FAKE_MST_HEARTBEAT_STOP_AFTER_MS > 0)) ||      \
+     (FAKE_TEL_HEARTBEAT && (FAKE_TEL_HEARTBEAT_STOP_AFTER_MS > 0)) ||                           \
+     (FAKE_DIST_HEARTBEAT && (FAKE_DIST_HEARTBEAT_STOP_AFTER_MS > 0)))
 
 // Hardware tests: only the picked test is compiled
 #if (HVC_TEST != TEST_NONE)
@@ -73,6 +78,29 @@ static bool IsFakedMstCanId(uint16_t id);
 static void BlockMstPinInterrupts(void);
 static void FakeMstInputs(void);
 static bool PrintMstOverrides(void);
+
+// Bench overrides: TEL fake parts, compiled only when switched on
+#if FAKE_TEL_HEARTBEAT
+static void FakeTelHeartbeat(void);
+#endif // FAKE_TEL_HEARTBEAT
+
+// Bench overrides: TEL hooks
+static bool IsFakedTelCanId(uint16_t id);
+static void FakeTelInputs(void);
+static bool PrintTelOverrides(void);
+
+// Bench overrides: DIST fake parts, compiled only when switched on
+#if FAKE_DIST_HEARTBEAT
+static void FakeDistHeartbeat(void);
+#endif // FAKE_DIST_HEARTBEAT
+#if FAKE_DIST_LV_POWERUP_ACK
+static void FakeDistLvPowerupAck(void);
+#endif // FAKE_DIST_LV_POWERUP_ACK
+
+// Bench overrides: DIST hooks
+static bool IsFakedDistCanId(uint16_t id);
+static void FakeDistInputs(void);
+static bool PrintDistOverrides(void);
 
 // Bench overrides: HVC fake parts and hooks
 #if FAKE_PRECHARGE_VOLTAGE
@@ -211,6 +239,7 @@ static void TestIntCan(void) {
  *
  * The RX filters are then set from kept_ids, so a faked part's real messages are never received and
  * a connected real board does not mix with the fake.
+ * Also removes the IDs of ignored faults (IGNORE_DIST_FAULT).
  * Keeps the order of the IDs.
  * Removes nothing during a hardware test.
  *
@@ -225,7 +254,8 @@ size_t TESTS_BenchRemoveFakedCanIds(const uint16_t *ids, size_t count, uint16_t 
     for (size_t i = 0U; i < count; i++) {
         // Bench overrides do nothing during a hardware test
         bool faked = (HVC_TEST == TEST_NONE) &&
-                     IsFakedMstCanId(ids[i]); // TODO: TEL, DIST
+                     (IsFakedMstCanId(ids[i]) || IsFakedTelCanId(ids[i]) ||
+                      IsFakedDistCanId(ids[i]));
 
         if (!faked) {
             kept_ids[kept] = ids[i];
@@ -257,7 +287,8 @@ void TESTS_BenchBlockFakedPinInterrupts(void) {
  */
 void TESTS_BenchFakeInputs(void) {
     FakeMstInputs();
-    // TODO: FakeTelInputs(), FakeDistInputs()
+    FakeTelInputs();
+    FakeDistInputs();
     FakeHvcInputs();
 }
 
@@ -276,7 +307,8 @@ void TESTS_BenchPrintOverrides(void) {
 
     bool any_on = false;
     any_on = PrintMstOverrides() || any_on; // Hook first, so every hook runs
-    // TODO: PrintTelOverrides(), PrintDistOverrides()
+    any_on = PrintTelOverrides() || any_on;
+    any_on = PrintDistOverrides() || any_on;
     any_on = PrintHvcOverrides() || any_on;
 
     if (!any_on) {
@@ -563,14 +595,290 @@ static bool PrintMstOverrides(void) {
 }
 
 // --- TEL ---
-// TODO: FAKE_TEL_HEARTBEAT - fake CAN (heartbeat). Add IsFakedTelCanId(), FakeTelInputs(), and
-// PrintTelOverrides(), then call them from the entry points.
+// Fakes:   FAKE_TEL_HEARTBEAT
+
+#if FAKE_TEL_HEARTBEAT
+static bool     tel_fake_started  = false; // Set when the FSM first reaches STATE_TEL_STARTUP
+static uint32_t tel_fake_start_ms = 0;     // When the fake TEL started (its "power-up")
+
+/**
+ * @brief Passes a fake TEL heartbeat to CAN_Messages_HandleRx() every FAKE_TEL_HEARTBEAT_PERIOD_MS.
+ *
+ * Laid out like the real TEL's heartbeat.
+ * Stops for good FAKE_TEL_HEARTBEAT_STOP_AFTER_MS after the fake TEL starts, if that is not 0.
+ * Called by FakeTelInputs().
+ *
+ * Side effects: through CAN_Messages_HandleRx(), sets g_shared.tel_heartbeat_received.
+ */
+static void FakeTelHeartbeat(void) {
+    static uint32_t last_send_ms = 0;
+    static uint32_t heartbeat_count = 0;
+
+#if (FAKE_TEL_HEARTBEAT_STOP_AFTER_MS > 0)
+    static bool stop_printed = false;
+
+    if (TimeSince(tel_fake_start_ms) >= FAKE_TEL_HEARTBEAT_STOP_AFTER_MS) {
+        if (!stop_printed) {
+            stop_printed = true;
+            PRINT_BENCH("fake TEL: heartbeat stopped");
+        }
+        return;
+    }
+#endif // (FAKE_TEL_HEARTBEAT_STOP_AFTER_MS > 0)
+
+    if (!FSM_TimerElapsed(FAKE_TEL_HEARTBEAT_PERIOD_MS, &last_send_ms)) {
+        return;
+    }
+
+    CAN_RxMessage_t heartbeat = {0};
+    heartbeat.rx_header.StdId = TEL_HEARTBEAT_ID;
+    heartbeat.rx_header.IDE = CAN_ID_STD;
+    heartbeat.rx_header.RTR = CAN_RTR_DATA;
+    heartbeat.rx_header.DLC = 4;
+    heartbeat.data[0] = (uint8_t)(heartbeat_count);         // Counter, little-endian
+    heartbeat.data[1] = (uint8_t)(heartbeat_count >> 8);
+    heartbeat.data[2] = (uint8_t)(heartbeat_count >> 16);
+    heartbeat.data[3] = (uint8_t)(heartbeat_count >> 24);
+    heartbeat.timestamp = HAL_GetTick();
+    CAN_Messages_HandleRx(&heartbeat);
+    heartbeat_count++;
+}
+#endif // FAKE_TEL_HEARTBEAT
+
+/**
+ * @brief TEL hook: true if id is the CAN ID of a faked TEL part.
+ *
+ * Called by TESTS_BenchRemoveFakedCanIds().
+ *
+ * @param id CAN ID to check.
+ * @return true if FAKE_TEL_HEARTBEAT fakes this ID.
+ */
+static bool IsFakedTelCanId(uint16_t id) {
+#if FAKE_TEL_HEARTBEAT
+    if (id == TEL_HEARTBEAT_ID) {
+        return true;
+    }
+#endif // FAKE_TEL_HEARTBEAT
+    (void)id; // Not used when no TEL CAN part is faked
+    return false;
+}
+
+/**
+ * @brief TEL hook: runs the fake TEL parts switched on. Called by TESTS_BenchFakeInputs().
+ *
+ * The fake TEL starts when the FSM first reaches STATE_TEL_STARTUP, which is when the HVC powers
+ * DIST, and DIST powers the real TEL.
+ * All fake TEL times are measured from then.
+ * After the start, each pass:
+ *   FAKE_TEL_HEARTBEAT: sends the heartbeat when its period is up.
+ * "Sends" means passed to CAN_Messages_HandleRx(): nothing goes on the real CAN bus.
+ */
+static void FakeTelInputs(void) {
+#if FAKE_TEL_HEARTBEAT
+    if (!tel_fake_started && (g_state == STATE_TEL_STARTUP)) {
+        tel_fake_started = true;
+        tel_fake_start_ms = HAL_GetTick();
+        PRINT_BENCH("fake TEL: started");
+    }
+
+    if (!tel_fake_started) {
+        return;
+    }
+
+    FakeTelHeartbeat();
+#endif // FAKE_TEL_HEARTBEAT
+}
+
+/**
+ * @brief TEL hook: prints a [BENCH] line, with its settings, for each TEL override that is on.
+ *        Called by TESTS_BenchPrintOverrides().
+ *
+ * @return true if any TEL override is on.
+ */
+static bool PrintTelOverrides(void) {
+    bool any_on = false;
+
+    if (FAKE_TEL_HEARTBEAT) {
+        any_on = true;
+        PRINT_BENCH("FAKE_TEL_HEARTBEAT on (stops after %d ms, 0 = never)",
+                    (int)FAKE_TEL_HEARTBEAT_STOP_AFTER_MS);
+    }
+    return any_on;
+}
 
 // --- DIST ---
-// TODO: FAKE_DIST_DATA - fake CAN (heartbeat + LV power-up reply).
-// TODO: IGNORE_DIST_FAULT - block DIST_FAULT_ID.
-// Add IsFakedDistCanId(), FakeDistInputs(), and PrintDistOverrides(), then call them from the
-// entry points.
+// Fakes:   FAKE_DIST_HEARTBEAT, FAKE_DIST_LV_POWERUP_ACK
+// Ignores: IGNORE_DIST_FAULT
+
+#if FAKE_DIST_ANY
+static bool     dist_fake_started  = false; // Set when the FSM first reaches STATE_TEL_STARTUP
+static uint32_t dist_fake_start_ms = 0;     // When the fake DIST started (its "power-up")
+#endif // FAKE_DIST_ANY
+
+#if FAKE_DIST_HEARTBEAT
+/**
+ * @brief Passes a fake DIST heartbeat to CAN_Messages_HandleRx() every
+ *        FAKE_DIST_HEARTBEAT_PERIOD_MS.
+ *
+ * Laid out like the real DIST's heartbeat.
+ * Stops for good FAKE_DIST_HEARTBEAT_STOP_AFTER_MS after the fake DIST starts, if that is not 0.
+ * Called by FakeDistInputs().
+ *
+ * Side effects: through CAN_Messages_HandleRx(), sets g_shared.dist_heartbeat_received.
+ */
+static void FakeDistHeartbeat(void) {
+    static uint32_t last_send_ms = 0;
+    static uint32_t heartbeat_count = 0;
+
+#if (FAKE_DIST_HEARTBEAT_STOP_AFTER_MS > 0)
+    static bool stop_printed = false;
+
+    if (TimeSince(dist_fake_start_ms) >= FAKE_DIST_HEARTBEAT_STOP_AFTER_MS) {
+        if (!stop_printed) {
+            stop_printed = true;
+            PRINT_BENCH("fake DIST: heartbeat stopped");
+        }
+        return;
+    }
+#endif // (FAKE_DIST_HEARTBEAT_STOP_AFTER_MS > 0)
+
+    if (!FSM_TimerElapsed(FAKE_DIST_HEARTBEAT_PERIOD_MS, &last_send_ms)) {
+        return;
+    }
+
+    CAN_RxMessage_t heartbeat = {0};
+    heartbeat.rx_header.StdId = DIST_HEARTBEAT_ID;
+    heartbeat.rx_header.IDE = CAN_ID_STD;
+    heartbeat.rx_header.RTR = CAN_RTR_DATA;
+    heartbeat.rx_header.DLC = 4;
+    heartbeat.data[0] = (uint8_t)(heartbeat_count >> 24);   // Counter, big-endian
+    heartbeat.data[1] = (uint8_t)(heartbeat_count >> 16);
+    heartbeat.data[2] = (uint8_t)(heartbeat_count >> 8);
+    heartbeat.data[3] = (uint8_t)(heartbeat_count);
+    heartbeat.timestamp = HAL_GetTick();
+    CAN_Messages_HandleRx(&heartbeat);
+    heartbeat_count++;
+}
+#endif // FAKE_DIST_HEARTBEAT
+
+#if FAKE_DIST_LV_POWERUP_ACK
+/**
+ * @brief Passes a fake DIST LV power-up reply to CAN_Messages_HandleRx() every
+ *        FAKE_DIST_LV_POWERUP_ACK_PERIOD_MS, only in STATE_LV_POWERUP.
+ *
+ * Laid out like the real DIST's reply.
+ * Only sent in STATE_LV_POWERUP, when the HVC is asking for it.
+ * Called by FakeDistInputs().
+ *
+ * Side effects: through CAN_Messages_HandleRx(), sets g_shared.lv_powerup_received.
+ */
+static void FakeDistLvPowerupAck(void) {
+    static uint32_t last_send_ms = 0;
+
+    if (g_state != STATE_LV_POWERUP) {
+        return;
+    }
+    if (!FSM_TimerElapsed(FAKE_DIST_LV_POWERUP_ACK_PERIOD_MS, &last_send_ms)) {
+        return;
+    }
+
+    CAN_RxMessage_t lv_powerup_ack = {0};
+    lv_powerup_ack.rx_header.StdId = LV_POWERUP_ACK_ID;
+    lv_powerup_ack.rx_header.IDE = CAN_ID_STD;
+    lv_powerup_ack.rx_header.RTR = CAN_RTR_DATA;
+    lv_powerup_ack.rx_header.DLC = 1;
+    lv_powerup_ack.data[0] = 0x01;                          // LV boards on
+    lv_powerup_ack.timestamp = HAL_GetTick();
+    CAN_Messages_HandleRx(&lv_powerup_ack);
+}
+#endif // FAKE_DIST_LV_POWERUP_ACK
+
+/**
+ * @brief DIST hook: true if id is the CAN ID of a faked or ignored DIST part.
+ *
+ * IGNORE_DIST_FAULT: a real DIST fault message never reaches the HVC.
+ * Called by TESTS_BenchRemoveFakedCanIds().
+ *
+ * @param id CAN ID to check.
+ * @return true if FAKE_DIST_HEARTBEAT or FAKE_DIST_LV_POWERUP_ACK fakes this ID, or
+ *         IGNORE_DIST_FAULT ignores it.
+ */
+static bool IsFakedDistCanId(uint16_t id) {
+#if FAKE_DIST_HEARTBEAT
+    if (id == DIST_HEARTBEAT_ID) {
+        return true;
+    }
+#endif // FAKE_DIST_HEARTBEAT
+#if FAKE_DIST_LV_POWERUP_ACK
+    if (id == LV_POWERUP_ACK_ID) {
+        return true;
+    }
+#endif // FAKE_DIST_LV_POWERUP_ACK
+#if IGNORE_DIST_FAULT
+    if (id == DIST_FAULT_ID) {
+        return true;
+    }
+#endif // IGNORE_DIST_FAULT
+    (void)id; // Not used when no DIST CAN part is faked or ignored
+    return false;
+}
+
+/**
+ * @brief DIST hook: runs the fake DIST parts switched on. Called by TESTS_BenchFakeInputs().
+ *
+ * The fake DIST starts when the FSM first reaches STATE_TEL_STARTUP, which is when the HVC powers
+ * the real DIST.
+ * All fake DIST times are measured from then.
+ * After the start, each pass:
+ *   FAKE_DIST_HEARTBEAT:      sends the heartbeat when its period is up.
+ *   FAKE_DIST_LV_POWERUP_ACK: in STATE_LV_POWERUP, sends the reply when its period is up.
+ * "Sends" means passed to CAN_Messages_HandleRx(): nothing goes on the real CAN bus.
+ */
+static void FakeDistInputs(void) {
+#if FAKE_DIST_ANY
+    if (!dist_fake_started && (g_state == STATE_TEL_STARTUP)) {
+        dist_fake_started = true;
+        dist_fake_start_ms = HAL_GetTick();
+        PRINT_BENCH("fake DIST: started");
+    }
+
+    if (!dist_fake_started) {
+        return;
+    }
+
+#if FAKE_DIST_HEARTBEAT
+    FakeDistHeartbeat();
+#endif // FAKE_DIST_HEARTBEAT
+#if FAKE_DIST_LV_POWERUP_ACK
+    FakeDistLvPowerupAck();
+#endif // FAKE_DIST_LV_POWERUP_ACK
+#endif // FAKE_DIST_ANY
+}
+
+/**
+ * @brief DIST hook: prints a [BENCH] line, with its settings, for each DIST override that is on.
+ *        Called by TESTS_BenchPrintOverrides().
+ *
+ * @return true if any DIST override is on.
+ */
+static bool PrintDistOverrides(void) {
+    bool any_on = false;
+
+    if (FAKE_DIST_HEARTBEAT) {
+        any_on = true;
+        PRINT_BENCH("FAKE_DIST_HEARTBEAT on (stops after %d ms, 0 = never)",
+                    (int)FAKE_DIST_HEARTBEAT_STOP_AFTER_MS);
+    }
+    if (FAKE_DIST_LV_POWERUP_ACK) {
+        any_on = true;
+        PRINT_BENCH("FAKE_DIST_LV_POWERUP_ACK on");
+    }
+    if (IGNORE_DIST_FAULT) {
+        any_on = true;
+        PRINT_BENCH("IGNORE_DIST_FAULT on");
+    }
+    return any_on;
+}
 
 // --- HVC ---
 // Fakes:   FAKE_PRECHARGE_VOLTAGE

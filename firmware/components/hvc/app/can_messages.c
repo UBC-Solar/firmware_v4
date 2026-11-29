@@ -130,9 +130,7 @@ static void SendState(void) {
  * @brief Sends every fault flag (FAULT_ID), one bit per flag.
  *
  * Bits follow FaultFlags (hvc_types.h) in order, starting at data[0] bit 7.
- * data[0] bit 0 and data[1] bit 7 are unused: they were dcdc_fault and supp_fault, which are now
- * warnings (SendWarnings()), and the other bits were left where they were.
- * data[2] bits 1-0 are free.
+ * data[2] bits 4-0 are free.
  */
 static void SendFaults(void) {
     CAN_TxMessage_t tx_message = {0};
@@ -146,22 +144,21 @@ static void SendFaults(void) {
                         (g_fault_flags.mst_unhealthy << 4) |
                         (g_fault_flags.overcurrent << 3) |
                         (g_fault_flags.reverse_current << 2) |
-                        (g_fault_flags.dist_fault << 1);
+                        (g_fault_flags.dist_fault << 1) |
+                        (g_fault_flags.watchdog_fired << 0);
 
-    tx_message.data[1] = (g_fault_flags.watchdog_fired << 6) |
-                        (g_fault_flags.dcdc_overtemp << 5) |
-                        (g_fault_flags.tel_startup_timeout << 4) |
-                        (g_fault_flags.mst_handshake_timeout << 3) |
-                        (g_fault_flags.mst_status_check_timeout << 2) |
-                        (g_fault_flags.hv_connect_timeout << 1) |
-                        (g_fault_flags.open_discharge_relay_timeout << 0);
+    tx_message.data[1] = (g_fault_flags.dcdc_overtemp << 7) |
+                        (g_fault_flags.tel_startup_timeout << 6) |
+                        (g_fault_flags.mst_handshake_timeout << 5) |
+                        (g_fault_flags.mst_status_check_timeout << 4) |
+                        (g_fault_flags.open_discharge_relay_timeout << 3) |
+                        (g_fault_flags.motor_precharge_timeout << 2) |
+                        (g_fault_flags.mppt_precharge_timeout << 1) |
+                        (g_fault_flags.lv_powerup_timeout << 0);
 
-    tx_message.data[2] = (g_fault_flags.motor_precharge_timeout << 7) |
-                        (g_fault_flags.mppt_precharge_timeout << 6) |
-                        (g_fault_flags.lv_powerup_timeout << 5) |
-                        (g_fault_flags.tel_heartbeat_timeout << 4) |
-                        (g_fault_flags.mst_heartbeat_timeout << 3) |
-                        (g_fault_flags.dist_heartbeat_timeout << 2);
+    tx_message.data[2] = (g_fault_flags.tel_heartbeat_timeout << 7) |
+                        (g_fault_flags.mst_heartbeat_timeout << 6) |
+                        (g_fault_flags.dist_heartbeat_timeout << 5);
 
     CAN_QueueTxMessage(&tx_message);
 }

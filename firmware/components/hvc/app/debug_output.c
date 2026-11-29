@@ -9,7 +9,7 @@
  *   [TEST]               hardware test running, its results (tests.c)
  *   [STATE]              every state change (here)
  *   [FAULT]              each fault flag once, with its cause and value (here)
- *   [WARN]               each warning flag once, with its cause (here)
+ *   [WARN]               each warning flag when it turns on and off, with its cause (here)
  *   [STEP]               steps inside each state (fsm.c)
  *   [CAN]                first heartbeat of each board (here), LV requests (can_messages.c)
  *   [MEAS] [PINS] [HB]   reports: values printed every REPORT_INTERVAL_MS (here)
@@ -54,7 +54,7 @@ static void PrintStateChange(FsmState old_state, FsmState new_state);
 static void PrintNewFaults(void);
 static void PrintFaultLines(bool in_dump);
 static uint32_t CountSetFlags(const volatile FaultFlags *flags);
-static void PrintNewWarnings(void);
+static void PrintWarningChanges(void);
 static void PrintFirstHeartbeats(void);
 
 // Reports
@@ -115,7 +115,7 @@ void DEBUG_Output_Run(void) {
     // Events: each prints once, when it happens
     PrintStateChange(last_state, state);
     PrintNewFaults(); // After the state change, so the causes follow "-> FAULT"
-    PrintNewWarnings();
+    PrintWarningChanges();
     PrintFirstHeartbeats();
     last_state = state;
 
@@ -297,8 +297,6 @@ static void PrintFaultLines(bool in_dump) {
                      MST_HANDSHAKE_TIMEOUT_MS);
     PRINT_FAULT_LINE(mst_status_check_timeout, "no healthy MST heartbeat in %u ms",
                      MST_STATUS_CHECK_TIMEOUT_MS);
-    PRINT_FAULT_LINE(hv_connect_timeout, "DCDC_ACTIVE %d, SUPP_ACTIVE %d (needs 0, 1)",
-                     (int)g_shared.pins.dcdc_active, (int)g_shared.pins.supp_active);
     PRINT_FAULT_LINE(open_discharge_relay_timeout, "motor side %ld mV, needs below %u mV",
                      (long)g_shared.adc.motor_precharge_mv, DISCHARGE_COMPLETE_MV);
     PRINT_FAULT_LINE(motor_precharge_timeout, "motor side %ld mV, needs %ld mV",
@@ -340,22 +338,37 @@ static uint32_t CountSetFlags(const volatile FaultFlags *flags) {
 }
 
 /**
- * @brief Prints each warning flag that is set, once, with its cause.
+ * @brief Prints each warning flag when it turns on and when it turns off, with its cause.
  *
- * Prints on the pass the warning is first seen: a warning does not change the state, so there is
+ * A warning follows its pin, so it can turn on and off many times: each change prints once.
+ * Prints on the pass the change is first seen: a warning does not change the state, so there is
  * nothing to wait for.
+ * A warning that turns on and off again between two passes is not printed.
  * To add a warning flag: add its lines here, and its value to the dump (DUMP_WARNINGS).
  */
-static void PrintNewWarnings(void) {
-    static WarningFlags printed = {0}; // Warnings whose [WARN] line was already printed
+static void PrintWarningChanges(void) {
+    static WarningFlags printed = {0}; // Each warning as it was when its last line printed
 
-    if (g_warning_flags.dcdc_dropout && !printed.dcdc_dropout) {
-        printed.dcdc_dropout = true;
-        PRINT_WARN("dcdc_dropout: DCDC_ACTIVE went high, LV supply swapped from the DCDC to supp");
+    bool dcdc_dropout = g_warning_flags.dcdc_dropout; // Read once: the interrupt can change it
+    if (dcdc_dropout != printed.dcdc_dropout) {
+        printed.dcdc_dropout = dcdc_dropout;
+        if (dcdc_dropout) {
+            PRINT_WARN("dcdc_dropout on: DCDC_ACTIVE high, the DCDC is not supplying LV");
+        } else {
+            PRINT_WARN("dcdc_dropout off: DCDC_ACTIVE low again, or the check was turned off "
+                       "(STATE_FAULT)");
+        }
     }
-    if (g_warning_flags.supp_dropout && !printed.supp_dropout) {
-        printed.supp_dropout = true;
-        PRINT_WARN("supp_dropout: SUPP_ACTIVE high at startup (supp battery not in use)");
+
+    bool supp_dropout = g_warning_flags.supp_dropout; // Read once: the interrupt can change it
+    if (supp_dropout != printed.supp_dropout) {
+        printed.supp_dropout = supp_dropout;
+        if (supp_dropout) {
+            PRINT_WARN("supp_dropout on: SUPP_ACTIVE high, the supp battery is not supplying LV");
+        } else {
+            PRINT_WARN("supp_dropout off: SUPP_ACTIVE low again, or the check was turned off "
+                       "(POS closed)");
+        }
     }
 }
 
@@ -560,9 +573,10 @@ static bool PrintNextDumpSection(void) {
                        (int)g_shared.pins.dcdc_active, (int)g_shared.pins.supp_active);
             break;
         case DUMP_FSM_FLAGS:
-            PRINT_DUMP("fsm flags: mst_irq_armed %d, dcdc_irq_armed %d, "
+            PRINT_DUMP("fsm flags: mst_irq_armed %d, dcdc_irq_armed %d, supp_irq_armed %d, "
                        "tel_dist_heartbeat_check_enabled %d, mst_heartbeat_check_enabled %d",
                        (int)g_shared.mst_irq_armed, (int)g_shared.dcdc_irq_armed,
+                       (int)g_shared.supp_irq_armed,
                        (int)g_shared.tel_dist_heartbeat_check_enabled,
                        (int)g_shared.mst_heartbeat_check_enabled);
             break;

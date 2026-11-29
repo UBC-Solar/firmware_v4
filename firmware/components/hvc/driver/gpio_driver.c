@@ -34,18 +34,20 @@ void GPIO_Toggle(GPIO_TypeDef *port, uint16_t pin) {
 }
 
 /**
- * @brief HAL callback for the fault input interrupts: calls the fault callback if the pin is high.
+ * @brief HAL callback for the fault and warning input interrupts: calls the matching callback in
+ *        fsm.c.
  *
- * Each fault input interrupts on both edges (rising and falling, set in cube gpio.c), so this reads
- * the pin to get its level now.
- * High means fault, and the matching callback in fsm.c sets the fault flag (for DCDC_ACTIVE, a
- * warning flag).
- * Low does nothing: fault and warning flags are never cleared.
+ * Each input interrupts on both edges (rising and falling, set in cube gpio.c), so this reads the
+ * pin to get its level now.
+ * Fault inputs: high means fault, and the callback sets the fault flag.
+ * Low does nothing: fault flags are never cleared.
+ * Warning inputs (DCDC_ACTIVE, SUPP_ACTIVE): the level is passed on either way, and the callback
+ * sets the warning while the pin is high and clears it when the pin is low.
  * A pin interrupt turned off by the bench overrides (TESTS_BenchBlockFakedPinInterrupts(), tests.c)
  * never reaches here.
  *
  * Side effects: may set g_fault_flags.estop, imd_fault, mst_fault, overcurrent, or reverse_current,
- * and g_warning_flags.dcdc_dropout (through the fsm.c callbacks).
+ * and may set or clear g_warning_flags.dcdc_dropout or supp_dropout (through the fsm.c callbacks).
  *
  * @param GPIO_Pin Pin that triggered the interrupt (for example, ESTOP_Pin).
  */
@@ -83,17 +85,23 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
             break;
 
         case DCDC_ACTIVE_Pin:
-            // DCDC stopped supplying LV: sets the DCDC dropout warning, not a fault.
+            // DCDC not in use (high) or in use again (low): turns the DCDC dropout warning on or
+            // off, not a fault.
             // Ignored until HvConnect() arms it: DCDC_ACTIVE (active-low) is high until then
-            if (HAL_GPIO_ReadPin(DCDC_ACTIVE_GPIO_Port, DCDC_ACTIVE_Pin) == GPIO_PIN_SET) {
-                FSM_DcdcDropoutCallback(g_shared.dcdc_irq_armed);
-            }
+            FSM_DcdcDropoutCallback(HAL_GPIO_ReadPin(DCDC_ACTIVE_GPIO_Port, DCDC_ACTIVE_Pin),
+                                    g_shared.dcdc_irq_armed);
+            break;
+
+        case SUPP_ACTIVE_Pin:
+            // Supp not in use (high) or in use again (low): turns the supp dropout warning on or
+            // off, not a fault.
+            // Ignored once HvConnect() closes POS: the DCDC takes over then
+            FSM_SuppDropoutCallback(HAL_GPIO_ReadPin(SUPP_ACTIVE_GPIO_Port, SUPP_ACTIVE_Pin),
+                                    g_shared.supp_irq_armed);
             break;
 
         default:
-            // Not a fault input.
-            // SUPP_ACTIVE also lands here: it is only checked by the FSM, at startup and in
-            // HvConnect()
+            // Not a fault or warning input
             break;
     }
 }

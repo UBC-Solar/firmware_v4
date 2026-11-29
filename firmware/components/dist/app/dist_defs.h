@@ -96,7 +96,8 @@
 #define TEL_SENSE_ZERO_V                0.250f // Output at 0 A (typ., 25 degC)
 
 // ==== eFuse settling ====
-// After STATE_ENABLE_EFUSES turns the eFuses on, their FAULT pins are recorded right away but only
-// acted on once this time has passed in STATE_NORMAL, so the outputs can settle first.
+// After STATE_ENABLE_EFUSES turns the eFuses on, their FAULT pins are ignored until this time has
+// passed in STATE_NORMAL, so the outputs can settle first. Then the FAULT check is armed, and any
+// FAULT pin already low faults straight away.
 
 #define EFUSE_SETTLE_MS                 200U

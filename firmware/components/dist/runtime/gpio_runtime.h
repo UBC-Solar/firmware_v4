@@ -14,8 +14,9 @@
 /**
  * @brief Every polled input pin's level, from one GPIO_Runtime_Read().
  *
- * The eFuse FAULT pins are also read here for the debug report; trips are caught by their pin
- * interrupts (gpio_driver.c), not by polling.
+ * The eFuse FAULT pins are read here for the debug report, and once more when the FSM arms their
+ * check (ArmEfuseFaults(), fsm.c); after that, trips are caught by their pin interrupts
+ * (gpio_driver.c).
  */
 typedef struct {
     GPIO_PinState estop;           // Active-low: GPIO_PIN_RESET = ESTOP pressed

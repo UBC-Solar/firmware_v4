@@ -21,7 +21,7 @@
 
 #define LED_PROBE_ATTEMPTS          3U     // Bus resets to try before giving up on the chip
 #define LED_POWER_UP_DELAY_MS       10U    // Wait after enabling the chip, and before setup
-#define LED_I2C_TIMEOUT_MS          100U   // Blocking I2C write timeout
+#define LED_I2C_TIMEOUT_MS          10U    // Blocking I2C write timeout (a write takes ~0.3 ms)
 #define IS31FL3236_REGISTER_PWM_FREQUENCY 0x4BU // Output frequency register (0x00 = 3 kHz)
 
 static void SetUpChip(uint8_t i2c_address);

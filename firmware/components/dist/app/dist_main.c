@@ -20,7 +20,6 @@
 #include "i2c_driver.h"
 
 // Runtime
-#include "adc_runtime.h"
 #include "gpio_runtime.h"
 #include "led_runtime.h"
 
@@ -78,12 +77,11 @@ void DIST_Init(ADC_HandleTypeDef *adc1, I2C_HandleTypeDef *led_i2c1, CAN_HandleT
  * Kept as its own function so per-pass work is added here, not in cube main.c: CubeMX deletes
  * anything outside the USER CODE sections when it regenerates main.c.
  *
- * In order: converts the ADC once into g_shared.adc and the input pins once into g_shared.pins, so
- * the FSM, CAN, and debug output use the same values all pass; then the FSM runs.
+ * In order: reads the input pins once into g_shared.pins, so the FSM and debug output use the same
+ * levels all pass; then the FSM runs.
+ * The ADC is not read here: CAN_Messages_SendAll() reads it only when the currents are sent.
  */
 void DIST_Main(void) {
-    ADC_Runtime_ProcessReadings();
-    g_shared.adc = ADC_Runtime_GetValues(); // Read once, so the FSM and CAN use the same values
-    g_shared.pins = GPIO_Runtime_Read();    // Read once, so the FSM uses the same levels all pass
+    g_shared.pins = GPIO_Runtime_Read(); // Read once, so the FSM uses the same levels all pass
     FSM_Run();
 }

@@ -16,6 +16,9 @@
 // Common
 #include "git_version.h"
 
+// Runtime
+#include "adc_runtime.h"
+
 // DIST app
 #include "dist_defs.h"
 #include "fsm.h"
@@ -29,8 +32,8 @@ static void SendBranchNumber(void);
 static void SendCommitHash(void);
 
 // Packing helpers
-static uint8_t MilliampsTo5mA(int32_t current_ma);
-static uint16_t MilliampsToU16(int32_t current_ma);
+static uint8_t AmpsTo5mA(float current_A);
+static uint16_t AmpsToMilliampsU16(float current_A);
 
 // ==== TX messages ====
 // Every message the DIST sends.
@@ -44,12 +47,12 @@ static uint16_t MilliampsToU16(int32_t current_ma);
  *
  * Heartbeat every HEARTBEAT_INTERVAL_MS.
  * LV power-up acknowledge every LV_POWERUP_ACK_INTERVAL_MS, in every state.
- * Currents every CURRENTS_TX_INTERVAL_MS.
+ * Currents every CURRENTS_TX_INTERVAL_MS, read from the ADC into g_shared.adc just before.
  * Branch number and commit hash every BRANCH_NUMBER_INTERVAL_MS.
  * Fault every FAULT_TX_INTERVAL_MS, only in STATE_FAULT.
  * Call from FSM_Run() every pass.
  *
- * Side effects: updates the periodic-task timers in g_ticks.
+ * Side effects: updates the periodic-task timers in g_ticks; updates g_shared.adc.
  */
 void CAN_Messages_SendAll(void) {
     if (FSM_TimerElapsed(HEARTBEAT_INTERVAL_MS, &g_ticks.heartbeat)) {
@@ -64,6 +67,10 @@ void CAN_Messages_SendAll(void) {
     }
 
     if (FSM_TimerElapsed(CURRENTS_TX_INTERVAL_MS, &g_ticks.currents_tx)) {
+        // The ADC is only read when the currents are sent: a read is six blocking conversions
+        ADC_Runtime_ProcessReadings();
+        g_shared.adc = ADC_Runtime_GetValues();
+
         SendCurrents();
         SendTelCurrent();
     }
@@ -133,7 +140,7 @@ static void SendFault(void) {
 /**
  * @brief Sends the five eFuse load currents (LV_CURRENTS_ID), one byte each.
  *
- * Each byte is the current in 5 mA steps, so 0-1275 mA (see MilliampsTo5mA()).
+ * Each byte is the current in 5 mA steps, so 0-1275 mA (see AmpsTo5mA()).
  * Order: DRD, MDI, SPARE_CTRL, SPARE_MUX, SPARE.
  * Currents are from g_shared.adc (converted in adc_runtime.c).
  */
@@ -143,11 +150,11 @@ static void SendCurrents(void) {
     tx_message.tx_header.StdId = LV_CURRENTS_ID;
     tx_message.tx_header.DLC = 5;
 
-    tx_message.data[0] = MilliampsTo5mA(g_shared.adc.drd_ma);
-    tx_message.data[1] = MilliampsTo5mA(g_shared.adc.mdi_ma);
-    tx_message.data[2] = MilliampsTo5mA(g_shared.adc.spare_ctrl_ma);
-    tx_message.data[3] = MilliampsTo5mA(g_shared.adc.spare_mux_ma);
-    tx_message.data[4] = MilliampsTo5mA(g_shared.adc.spare_ma);
+    tx_message.data[0] = AmpsTo5mA(g_shared.adc.drd_A);
+    tx_message.data[1] = AmpsTo5mA(g_shared.adc.mdi_A);
+    tx_message.data[2] = AmpsTo5mA(g_shared.adc.spare_ctrl_A);
+    tx_message.data[3] = AmpsTo5mA(g_shared.adc.spare_mux_A);
+    tx_message.data[4] = AmpsTo5mA(g_shared.adc.spare_A);
 
     CAN_QueueTxMessage(&tx_message);
 }
@@ -156,7 +163,7 @@ static void SendCurrents(void) {
  * @brief Sends the TEL rail current (TEL_CURRENT_ID), in mA, MSB first.
  */
 static void SendTelCurrent(void) {
-    uint16_t current_ma = MilliampsToU16(g_shared.adc.tel_ma);
+    uint16_t current_ma = AmpsToMilliampsU16(g_shared.adc.tel_A);
     CAN_TxMessage_t tx_message = {0};
 
     tx_message.tx_header.StdId = TEL_CURRENT_ID;
@@ -204,39 +211,43 @@ static void SendCommitHash(void) {
 /**
  * @brief Packs a current into one byte of 5 mA steps, clamped to 0-255 (0-1275 mA).
  *
+ * Rounds down to the 5 mA step below, as the pre-refactor firmware did.
  * A slightly negative reading (sensor offset) packs as 0.
  *
- * @param current_ma Current in mA.
+ * @param current_A Current in A.
  * @return Current / 5 mA, clamped to a byte.
  */
-static uint8_t MilliampsTo5mA(int32_t current_ma) {
-    int32_t steps = current_ma / 5;
+static uint8_t AmpsTo5mA(float current_A) {
+    float steps = current_A * 1000.0f / 5.0f;
 
-    if (steps < 0) {
+    if (steps < 0.0f) {
         return 0U;
     }
-    if (steps > UINT8_MAX) {
+    if (steps > 255.0f) {
         return UINT8_MAX;
     }
     return (uint8_t)steps;
 }
 
 /**
- * @brief Clamps a current to 0-65535 mA for a 16-bit CAN field.
+ * @brief Converts a current to whole mA, clamped to 0-65535 mA for a 16-bit CAN field.
  *
+ * Rounds to the nearest mA.
  * A slightly negative reading (sensor offset) packs as 0.
  *
- * @param current_ma Current in mA.
- * @return The current, clamped to 16 bits.
+ * @param current_A Current in A.
+ * @return The current in mA, clamped to 16 bits.
  */
-static uint16_t MilliampsToU16(int32_t current_ma) {
-    if (current_ma < 0) {
+static uint16_t AmpsToMilliampsU16(float current_A) {
+    float milliamps = (current_A * 1000.0f) + 0.5f;
+
+    if (milliamps < 0.0f) {
         return 0U;
     }
-    if (current_ma > UINT16_MAX) {
+    if (milliamps > 65535.0f) {
         return UINT16_MAX;
     }
-    return (uint16_t)current_ma;
+    return (uint16_t)milliamps;
 }
 
 // ==== RX messages ====

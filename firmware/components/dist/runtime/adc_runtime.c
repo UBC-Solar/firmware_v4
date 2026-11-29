@@ -1,6 +1,6 @@
 /**
  * @file adc_runtime.c
- * @brief eFuse and TEL currents in mA, converted from the ADC driver's raw readings.
+ * @brief eFuse and TEL currents in A, converted from the ADC driver's raw readings.
  *
  * The equations and constants are explained in dist_defs.h (current sensing section).
  */
@@ -17,14 +17,14 @@ static float CountsToVolts(uint16_t counts);
 static float IlmToAmps(uint16_t counts, float rilm_ohms);
 static float Correct910(float amps);
 static float TelSenseToAmps(uint16_t counts);
-static int32_t AmpsToMilliamps(float amps);
 
 static ADC_Values adc_values = {0};
 
 /**
- * @brief Reads every current sense channel from the ADC driver and converts it to mA.
+ * @brief Reads every current sense channel from the ADC driver and converts it to A.
  *
- * Call once per pass, then read the result with ADC_Runtime_GetValues().
+ * Called by CAN_Messages_SendAll() before it sends the currents; read the result with
+ * ADC_Runtime_GetValues().
  * The 910 ohm eFuse channels also get the bench-measured correction (Correct910()).
  *
  * Side effects: runs one blocking conversion per channel (ADC_GetReadings()).
@@ -32,22 +32,19 @@ static ADC_Values adc_values = {0};
 void ADC_Runtime_ProcessReadings(void) {
     ADC_Readings readings = ADC_GetReadings();
 
-    adc_values.drd_ma =
-        AmpsToMilliamps(Correct910(IlmToAmps(readings.drd_ilm, EFUSE_RILM_DRD_OHMS)));
-    adc_values.mdi_ma =
-        AmpsToMilliamps(IlmToAmps(readings.mdi_ilm, EFUSE_RILM_MDI_OHMS));
-    adc_values.spare_ctrl_ma =
-        AmpsToMilliamps(Correct910(IlmToAmps(readings.spare_ctrl_ilm, EFUSE_RILM_SPARE_CTRL_OHMS)));
-    adc_values.spare_mux_ma =
-        AmpsToMilliamps(Correct910(IlmToAmps(readings.spare_mux_ilm, EFUSE_RILM_SPARE_MUX_OHMS)));
-    adc_values.spare_ma =
-        AmpsToMilliamps(Correct910(IlmToAmps(readings.spare_ilm, EFUSE_RILM_SPARE_OHMS)));
-    adc_values.tel_ma = AmpsToMilliamps(TelSenseToAmps(readings.tel_sense));
+    adc_values.drd_A = Correct910(IlmToAmps(readings.drd_ilm, EFUSE_RILM_DRD_OHMS));
+    adc_values.mdi_A = IlmToAmps(readings.mdi_ilm, EFUSE_RILM_MDI_OHMS);
+    adc_values.spare_ctrl_A =
+        Correct910(IlmToAmps(readings.spare_ctrl_ilm, EFUSE_RILM_SPARE_CTRL_OHMS));
+    adc_values.spare_mux_A =
+        Correct910(IlmToAmps(readings.spare_mux_ilm, EFUSE_RILM_SPARE_MUX_OHMS));
+    adc_values.spare_A = Correct910(IlmToAmps(readings.spare_ilm, EFUSE_RILM_SPARE_OHMS));
+    adc_values.tel_A = TelSenseToAmps(readings.tel_sense);
 }
 
 /**
  * @brief Gets the latest currents from ADC_Runtime_ProcessReadings().
- * @return The latest currents, in mA.
+ * @return The latest currents, in A.
  */
 ADC_Values ADC_Runtime_GetValues(void) {
     return adc_values;
@@ -88,15 +85,4 @@ static float Correct910(float amps) {
  */
 static float TelSenseToAmps(uint16_t counts) {
     return (CountsToVolts(counts) - TEL_SENSE_ZERO_V) / TEL_SENSE_V_PER_A;
-}
-
-/**
- * @brief Converts A to mA, rounded to the nearest mA.
- * @param amps Current, in A.
- * @return Current, in mA.
- */
-static int32_t AmpsToMilliamps(float amps) {
-    float milliamps = amps * 1000.0f;
-
-    return (int32_t)((milliamps >= 0.0f) ? (milliamps + 0.5f) : (milliamps - 0.5f));
 }

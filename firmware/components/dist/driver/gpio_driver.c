@@ -9,7 +9,7 @@
 #include "main.h" // Pin names
 
 // DIST app
-#include "fsm.h" // FSM_EfuseFaultCallback()
+#include "fsm.h" // eFuse fault callbacks, g_shared.efuse_irq_armed
 
 /**
  * @brief Read the current logic state of a GPIO pin.
@@ -47,7 +47,7 @@ void GPIO_Toggle(GPIO_TypeDef *port, uint16_t pin) {
  * means the eFuse shut its output off.
  * All four pins are on GPIOB (PB12-PB15), which share EXTI15_10_IRQn; its handler is in the
  * USER CODE section of cube stm32f1xx_it.c.
- * Edges are ignored until the FSM arms them (FSM_EfuseFaultCallback()).
+ * Edges are ignored until Normal() arms them (g_shared.efuse_irq_armed) once the eFuses settle.
  *
  * TODO: set these pins up as EXTI in dist.ioc instead, so cube gpio.c and stm32f1xx_it.c generate
  * this (as the HVC does).
@@ -65,24 +65,37 @@ void GPIO_InitEfuseFaultInterrupts(void) {
 }
 
 /**
- * @brief HAL callback for the pin interrupts: passes an eFuse FAULT edge on to the FSM.
+ * @brief HAL callback for the pin interrupts: calls the eFuse fault callback for the pin that fell.
  *
- * Only the eFuse FAULT pins interrupt (falling edge, GPIO_InitEfuseFaultInterrupts()).
+ * Only the eFuse FAULT pins interrupt, on a falling edge (GPIO_InitEfuseFaultInterrupts()), so the
+ * pin is not read again here.
+ * Each callback in fsm.c sets its fault flag if g_shared.efuse_irq_armed is true.
  *
- * Side effects: may set one of the g_shared *_fuse_tripped flags (through FSM_EfuseFaultCallback()).
+ * Side effects: may set g_fault_flags.drd_fuse, mdi_fuse, spare_fuse, or spare_ctrl_fuse (through
+ * the fsm.c callbacks).
  *
  * @param GPIO_Pin Pin that triggered the interrupt (for example, DRD_FUSE_Pin).
  */
 void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
     switch (GPIO_Pin) {
         case DRD_FUSE_Pin:
+            FSM_DrdFuseFaultCallback(g_shared.efuse_irq_armed);
+            break;
+
         case MDI_FUSE_Pin:
+            FSM_MdiFuseFaultCallback(g_shared.efuse_irq_armed);
+            break;
+
         case SPARE_FUSE_Pin:
+            FSM_SpareFuseFaultCallback(g_shared.efuse_irq_armed);
+            break;
+
         case SPARE_CTRL_FUSE_Pin:
-            FSM_EfuseFaultCallback(GPIO_Pin);
+            FSM_SpareCtrlFuseFaultCallback(g_shared.efuse_irq_armed);
             break;
 
         default:
+            // Not an eFuse FAULT pin
             break;
     }
 }

@@ -137,7 +137,8 @@ static void PrintNewFaults(void) {
 /**
  * @brief Prints the currents ([MEAS]) and input pin levels ([PINS]) every REPORT_INTERVAL_MS.
  *
- * Uses this pass's g_shared.adc and g_shared.pins.
+ * Uses the latest g_shared.adc (read every CURRENTS_TX_INTERVAL_MS, so up to that old) and this
+ * pass's g_shared.pins.
  * Pin levels are printed as read: ESTOP and the eFuse FAULT pins are active-low (0 = asserted).
  */
 static void PrintReports(void) {
@@ -146,12 +147,12 @@ static void PrintReports(void) {
     }
 
     PRINT_MEAS("DRD=%ldmA MDI=%ldmA SPARE_CTRL=%ldmA SPARE_MUX=%ldmA SPARE=%ldmA TEL=%ldmA",
-               (long)g_shared.adc.drd_ma,
-               (long)g_shared.adc.mdi_ma,
-               (long)g_shared.adc.spare_ctrl_ma,
-               (long)g_shared.adc.spare_mux_ma,
-               (long)g_shared.adc.spare_ma,
-               (long)g_shared.adc.tel_ma);
+               (long)(g_shared.adc.drd_A * 1000.0f), // A to mA, cut to whole mA
+               (long)(g_shared.adc.mdi_A * 1000.0f),
+               (long)(g_shared.adc.spare_ctrl_A * 1000.0f),
+               (long)(g_shared.adc.spare_mux_A * 1000.0f),
+               (long)(g_shared.adc.spare_A * 1000.0f),
+               (long)(g_shared.adc.tel_A * 1000.0f));
 
     PRINT_PINS("ESTOP=%d MUX_STATUS=%d DRD_FUSE=%d MDI_FUSE=%d SPARE_FUSE=%d SPARE_CTRL_FUSE=%d",
                (int)g_shared.pins.estop,

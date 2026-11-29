@@ -25,6 +25,7 @@
 #include "gpio_driver.h"
 
 // Runtime
+#include "gpio_runtime.h"
 #include "led_runtime.h"
 
 // DIST app
@@ -40,7 +41,7 @@ static void Fault(void);
 
 // Fault checks
 static void CheckEstop(void);
-static void CheckEfuseTrips(void);
+static void ArmEfuseFaults(void);
 
 // ==== Global variables ====
 // The one variable of each DIST-wide type (types in dist_types.h).
@@ -140,13 +141,10 @@ static void Startup(void) {
 }
 
 /**
- * @brief Turns every eFuse on, then arms the eFuse FAULT pin interrupts.
+ * @brief Turns every eFuse on.
  *
  * Runs once, for one pass.
- * The interrupts are armed only after the eFuses are on: a FAULT pin has no defined level while
- * its eFuse is off, so an edge before then means nothing.
- * Every trip from here on is recorded, including power-up transients; Normal() acts on them once
- * the outputs have settled.
+ * The eFuse FAULT interrupts stay unarmed: Normal() arms them once the outputs have settled.
  * Also sends the LV power-up acknowledge straight away, so the HVC does not wait for the periodic
  * one, and turns DEBUG_LED on.
  *
@@ -155,24 +153,25 @@ static void Startup(void) {
  */
 static void EnableEfuses(void) {
     FSM_EnableAllEfuses();
-    g_shared.efuse_irq_armed = true;
 
     GPIO_Write(DEBUG_GPIO_Port, DEBUG_Pin, GPIO_PIN_SET);
     CAN_Messages_SendLvPowerupAck();
-    PRINT_STEP("eFuses on, eFuse fault check armed");
+    PRINT_STEP("eFuses on");
 
     g_ticks.state_entry = HAL_GetTick();
     g_state = STATE_NORMAL;
 }
 
 /**
- * @brief Normal running state: every eFuse is on. Watches for eFuse trips.
+ * @brief Normal running state: every eFuse is on. Arms the eFuse FAULT check once they settle.
  *
- * eFuse trips are only acted on once EFUSE_SETTLE_MS have passed since entering this state, to let
- * the outputs settle; a trip recorded during that time still faults once it is over.
+ * For the first EFUSE_SETTLE_MS in this state the eFuse FAULT pins are ignored, so power-up
+ * transients do not fault.
+ * After that, ArmEfuseFaults() arms the pin interrupts and faults on any FAULT pin already low.
+ * From then on a trip sets its fault flag from the interrupt, and FSM_Run() moves to STATE_FAULT.
  * ESTOP and the HVC fault message are checked by FSM_Run().
  *
- * Exit Condition: an eFuse trip recorded, after EFUSE_SETTLE_MS.
+ * Exit Condition: an eFuse FAULT pin already low when the check is armed.
  * Exit State: STATE_FAULT
  */
 static void Normal(void) {
@@ -180,11 +179,13 @@ static void Normal(void) {
         return;
     }
 
-    CheckEfuseTrips();
+    if (!g_shared.efuse_irq_armed) {
+        ArmEfuseFaults();
 
-    if (FSM_AnyFaultActive()) {
-        g_state = STATE_FAULT;
-        return;
+        if (FSM_AnyFaultActive()) {
+            g_state = STATE_FAULT;
+            return;
+        }
     }
 }
 
@@ -204,47 +205,65 @@ static void Fault(void) {
 }
 
 // ==== Interrupt callbacks ====
-// Called from the eFuse FAULT pin interrupts (HAL_GPIO_EXTI_Callback() in gpio_driver.c).
-// Only records the trip in g_shared: Normal() turns it into a fault flag once the eFuses have
+// Called from the eFuse FAULT pin interrupts (HAL_GPIO_EXTI_Callback() in gpio_driver.c) when a
+// FAULT pin falls, in fault flag order, and from ArmEfuseFaults() for a pin already low.
+// The TPS259631 FAULT pin is open-drain and active-low: it falls when the eFuse shuts its output
+// off (overcurrent or overtemperature).
+// Each one only sets its fault flag: FSM_Run() sees the flag and goes to STATE_FAULT on the next
+// pass.
+// Each does nothing until Normal() arms the check (g_shared.efuse_irq_armed), once the eFuses have
 // settled.
 // Nothing prints here: the fault is printed from the main loop (debug_output.c).
 
 /**
- * @brief Records an eFuse trip, if the eFuse FAULT interrupts are armed.
+ * @brief Handles DRD_FUSE falling: sets the DRD eFuse fault if it is armed.
  *
- * The TPS259631 FAULT pin is open-drain and active-low: it falls when the eFuse shuts its output
- * off (overcurrent or overtemperature), which fires this interrupt.
- * Ignored until EnableEfuses() arms it (g_shared.efuse_irq_armed).
+ * Side effects: sets g_fault_flags.drd_fuse.
  *
- * Side effects: may set one of the g_shared *_fuse_tripped flags.
- *
- * @param fuse_pin FAULT pin that fell (DRD_FUSE_Pin, MDI_FUSE_Pin, SPARE_FUSE_Pin or
- *                 SPARE_CTRL_FUSE_Pin).
+ * @param armed true to record the fault, false to ignore this edge.
  */
-void FSM_EfuseFaultCallback(uint16_t fuse_pin) {
-    if (!g_shared.efuse_irq_armed) {
-        return;
+void FSM_DrdFuseFaultCallback(bool armed) {
+    if (armed) {
+        g_fault_flags.drd_fuse = true;
     }
+}
 
-    switch (fuse_pin) {
-        case DRD_FUSE_Pin:
-            g_shared.drd_fuse_tripped = true;
-            break;
+/**
+ * @brief Handles MDI_FUSE falling: sets the MDI eFuse fault if it is armed.
+ *
+ * Side effects: sets g_fault_flags.mdi_fuse.
+ *
+ * @param armed true to record the fault, false to ignore this edge.
+ */
+void FSM_MdiFuseFaultCallback(bool armed) {
+    if (armed) {
+        g_fault_flags.mdi_fuse = true;
+    }
+}
 
-        case MDI_FUSE_Pin:
-            g_shared.mdi_fuse_tripped = true;
-            break;
+/**
+ * @brief Handles SPARE_FUSE falling: sets the SPARE eFuse fault if it is armed.
+ *
+ * Side effects: sets g_fault_flags.spare_fuse.
+ *
+ * @param armed true to record the fault, false to ignore this edge.
+ */
+void FSM_SpareFuseFaultCallback(bool armed) {
+    if (armed) {
+        g_fault_flags.spare_fuse = true;
+    }
+}
 
-        case SPARE_FUSE_Pin:
-            g_shared.spare_fuse_tripped = true;
-            break;
-
-        case SPARE_CTRL_FUSE_Pin:
-            g_shared.spare_ctrl_fuse_tripped = true;
-            break;
-
-        default:
-            break;
+/**
+ * @brief Handles SPARE_CTRL_FUSE falling: sets the SPARE_CTRL eFuse fault if it is armed.
+ *
+ * Side effects: sets g_fault_flags.spare_ctrl_fuse.
+ *
+ * @param armed true to record the fault, false to ignore this edge.
+ */
+void FSM_SpareCtrlFuseFaultCallback(bool armed) {
+    if (armed) {
+        g_fault_flags.spare_ctrl_fuse = true;
     }
 }
 
@@ -308,25 +327,36 @@ static void CheckEstop(void) {
 }
 
 /**
- * @brief Turns each eFuse trip the pin interrupts recorded into its fault flag.
+ * @brief Arms the eFuse FAULT interrupts, then sets the fault for each FAULT pin already low.
  *
- * Called by Normal() once the eFuses have settled.
+ * The pins only interrupt on a falling edge, so one that went low before arming never fires.
+ * Arms first, then reads the pins fresh (not this pass's g_shared.pins, read before arming), so a
+ * pin that falls at any point is caught by the interrupt, the read, or both.
+ * Called once from Normal(), once the eFuses have settled.
  *
- * Side effects: may set g_fault_flags.drd_fuse, mdi_fuse, spare_fuse, or spare_ctrl_fuse.
+ * Side effects: sets g_shared.efuse_irq_armed; may set g_fault_flags.drd_fuse, mdi_fuse,
+ * spare_fuse, or spare_ctrl_fuse.
  */
-static void CheckEfuseTrips(void) {
-    if (g_shared.drd_fuse_tripped) {
-        g_fault_flags.drd_fuse = true;
+static void ArmEfuseFaults(void) {
+    PinLevels pins;
+
+    g_shared.efuse_irq_armed = true;
+    pins = GPIO_Runtime_Read();
+
+    if (pins.drd_fuse == GPIO_PIN_RESET) {
+        FSM_DrdFuseFaultCallback(true);
     }
-    if (g_shared.mdi_fuse_tripped) {
-        g_fault_flags.mdi_fuse = true;
+    if (pins.mdi_fuse == GPIO_PIN_RESET) {
+        FSM_MdiFuseFaultCallback(true);
     }
-    if (g_shared.spare_fuse_tripped) {
-        g_fault_flags.spare_fuse = true;
+    if (pins.spare_fuse == GPIO_PIN_RESET) {
+        FSM_SpareFuseFaultCallback(true);
     }
-    if (g_shared.spare_ctrl_fuse_tripped) {
-        g_fault_flags.spare_ctrl_fuse = true;
+    if (pins.spare_ctrl_fuse == GPIO_PIN_RESET) {
+        FSM_SpareCtrlFuseFaultCallback(true);
     }
+
+    PRINT_STEP("eFuses settled, eFuse fault check armed");
 }
 
 // --- eFuses ---

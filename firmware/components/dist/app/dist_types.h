@@ -35,7 +35,8 @@ typedef enum {
  * @brief Every condition that sends the DIST to STATE_FAULT, one bool each.
  *
  * FSM_Run() goes to STATE_FAULT on the first pass that finds any flag true.
- * Flags are never cleared, so a flag stays set until the DIST resets.
+ * Flags are set by the FSM, the eFuse fault callbacks, and the CAN receive interrupt, and are never
+ * cleared, so a flag stays set until the DIST resets.
  * Every field must be a bool: FSM_AnyFaultActive() reads the struct as a list of bools, and
  * debug_output.c names them in this order.
  */
@@ -51,7 +52,7 @@ typedef struct {
 /**
  * @brief Values passed between the FSM and the interrupts.
  *
- * Holds what the HVC sends over CAN, the eFuse trips the pin interrupts record, and this pass's
+ * Holds what the HVC sends over CAN, whether the eFuse FAULT interrupts are armed, and the latest
  * ADC measurements and pin levels.
  */
 typedef struct {
@@ -59,18 +60,13 @@ typedef struct {
     // Set by the CAN receive interrupt; read by the main loop.
     volatile bool lv_powerup_received;     // HVC's LV power-up request, read by Startup()
 
-    // eFuse trips.
-    // Set by the eFuse FAULT pin interrupts once efuse_irq_armed is true; turned into fault flags
-    // by Normal() once the eFuses have settled (EFUSE_SETTLE_MS).
-    volatile bool drd_fuse_tripped;
-    volatile bool mdi_fuse_tripped;
-    volatile bool spare_fuse_tripped;
-    volatile bool spare_ctrl_fuse_tripped;
-    volatile bool efuse_irq_armed;         // Set by EnableEfuses(), read by the pin interrupt
+    // Interrupt arming.
+    // Set by the FSM; the GPIO interrupt passes it to the eFuse fault callbacks.
+    volatile bool efuse_irq_armed;         // Set by Normal() once the eFuses have settled
 
-    // Read once per pass by DIST_Main(), before the FSM.
-    ADC_Values    adc;                     // This pass's currents, in mA
-    PinLevels     pins;                    // This pass's polled input pin levels
+    // Read by the main loop.
+    ADC_Values    adc;                     // Latest currents, in A (CAN_Messages_SendAll())
+    PinLevels     pins;                    // This pass's polled input pin levels (DIST_Main())
 } SharedData;
 
 /**

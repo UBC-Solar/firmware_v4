@@ -8,12 +8,21 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#ifdef LOAD_EXPORTED_BITMAP
-#include "lcd_bitmap_export.h"
-#endif
-
-#ifndef LCD_BITMAP_EXPORT_PATH
-#define LCD_BITMAP_EXPORT_PATH "app/lcd_bitmap_export.h"
+#ifdef LOAD_DRIVE_BITMAP
+#include "lcd_bitmap_drive.h"
+#define LOADED_BITMAP lcd_bitmap_drive
+#elif defined(LOAD_FAULTS_BITMAP)
+#include "lcd_bitmap_faults.h"
+#define LOADED_BITMAP lcd_bitmap_faults
+#elif defined(LOAD_WARNINGS_BITMAP)
+#include "lcd_bitmap_warnings.h"
+#define LOADED_BITMAP lcd_bitmap_warnings
+#elif defined(LOAD_TEMPERATURE_BITMAP)
+#include "lcd_bitmap_temperature.h"
+#define LOADED_BITMAP lcd_bitmap_temperature
+#elif defined(LOAD_DEBUG_BITMAP)
+#include "lcd_bitmap_debug.h"
+#define LOADED_BITMAP lcd_bitmap_debug
 #endif
 
 enum
@@ -21,7 +30,13 @@ enum
     EDITOR_WIDTH = LCD_DRIVER_SCREEN_WIDTH,
     EDITOR_HEIGHT = LCD_DRIVER_SCREEN_HEIGHT,
     EDITOR_BYTES_PER_COL = (EDITOR_HEIGHT + 7) / 8,
-    EDITOR_BITMAP_SIZE = EDITOR_WIDTH * EDITOR_BYTES_PER_COL
+    EDITOR_BITMAP_SIZE = EDITOR_WIDTH * EDITOR_BYTES_PER_COL,
+
+    EDITOR_PAGE_DRIVE = 1,
+    EDITOR_PAGE_FAULTS = 2,
+    EDITOR_PAGE_WARNINGS = 3,
+    EDITOR_PAGE_TEMP = 4,
+    EDITOR_PAGE_DEBUG = 5
 };
 
 static void PrintBitmap(const uint8_t* bitmap)
@@ -46,9 +61,46 @@ static void PrintBitmap(const uint8_t* bitmap)
     printf("};\n\n");
 }
 
-static void SaveBitmap(const uint8_t* bitmap)
+static void SaveBitmap(const uint8_t* bitmap, uint8_t page)
 {
-    FILE* file = fopen(LCD_BITMAP_EXPORT_PATH, "w");
+    const char* path;
+    const char* guard;
+    const char* name;
+
+    switch(page)
+    {
+        case EDITOR_PAGE_DRIVE:
+            path = "firmware/components/drd/app/lcd_bitmap_drive.h";
+            guard = "LCD_BITMAP_DRIVE_H";
+            name = "lcd_bitmap_drive";
+            break;
+        case EDITOR_PAGE_FAULTS:
+            path = "firmware/components/drd/app/lcd_bitmap_faults.h";
+            guard = "LCD_BITMAP_FAULTS_H";
+            name = "lcd_bitmap_faults";
+            break;
+        case EDITOR_PAGE_WARNINGS:
+            path = "firmware/components/drd/app/lcd_bitmap_warnings.h";
+            guard = "LCD_BITMAP_WARNINGS_H";
+            name = "lcd_bitmap_warnings";
+            break;
+        case EDITOR_PAGE_TEMP:
+            path = "firmware/components/drd/app/lcd_bitmap_temp.h";
+            guard = "LCD_BITMAP_TEMP_H";
+            name = "lcd_bitmap_temp";
+            break;
+        case EDITOR_PAGE_DEBUG:
+            path = "firmware/components/drd/app/lcd_bitmap_debug.h";
+            guard = "LCD_BITMAP_DEBUG_H";
+            name = "lcd_bitmap_debug";
+            break;
+
+        default:
+            printf("Unknown LCD page \n");
+            return;
+    }
+
+    FILE* file = fopen(path, "w");
 
     if (!file)
     {
@@ -56,13 +108,13 @@ static void SaveBitmap(const uint8_t* bitmap)
         return;
     }
 
-    fprintf(file, "#ifndef LCD_BITMAP_EXPORT_H\n");
-    fprintf(file, "#define LCD_BITMAP_EXPORT_H\n\n");
+    fprintf(file, "#ifndef %s\n", guard);
+    fprintf(file, "#define %s\n\n", guard);
     fprintf(file, "#include <stdint.h>\n\n");
 
     fprintf(file, "#define LCD_BITMAP_EXPORT_WIDTH %d\n", EDITOR_WIDTH);
     fprintf(file, "#define LCD_BITMAP_EXPORT_HEIGHT %d\n\n", EDITOR_HEIGHT);
-    fprintf(file, "static const uint8_t lcd_bitmap_export[%d] =\n{\n", EDITOR_BITMAP_SIZE);
+    fprintf(file, "static const uint8_t %s[%d] =\n{\n", name, EDITOR_BITMAP_SIZE);
 
     for (uint16_t i = 0; i < EDITOR_BITMAP_SIZE; i++)
     {
@@ -84,7 +136,7 @@ static void SaveBitmap(const uint8_t* bitmap)
 
     fclose(file);
 
-    printf("Saved bitmap to %s\n", LCD_BITMAP_EXPORT_PATH);
+    printf("Saved bitmap to %s\n", path);
 }
 
 static void SyncEditorFromDisplay(uint8_t pixels[EDITOR_HEIGHT][EDITOR_WIDTH], uint8_t* bitmap)
@@ -199,11 +251,12 @@ int main(void)
 
     uint8_t pixels[EDITOR_HEIGHT][EDITOR_WIDTH] = {0};
     uint8_t bitmap[EDITOR_BITMAP_SIZE];
+    uint8_t current_page = EDITOR_PAGE_DRIVE;
 
-#ifdef LOAD_EXPORTED_BITMAP
+#if defined(LOAD_DRIVE_BITMAP) || defined(LOAD_FAULTS_BITMAP) || defined(LOAD_WARNINGS_BITMAP) || defined(LOAD_TEMPERATURE_BITMAP) || defined(LOAD_DEBUG_BITMAP)
 
     LcdDriverChangeScreen();
-    LcdDriverDrawBitmap(0, 0, LCD_BITMAP_EXPORT_WIDTH, LCD_BITMAP_EXPORT_HEIGHT, lcd_bitmap_export);
+    LcdDriverDrawBitmap(0, 0, LCD_BITMAP_EXPORT_WIDTH, LCD_BITMAP_EXPORT_HEIGHT, LOADED_BITMAP);
     LcdDriverRefresh();
 
 #else
@@ -257,26 +310,31 @@ int main(void)
                 switch (event.key.keysym.sym)
                 {
                 case SDLK_1:
+                    current_page = EDITOR_PAGE_DRIVE;
                     LoadDrivePage();
                     SyncEditorFromDisplay(pixels, bitmap);
                     break;
 
                 case SDLK_2:
+                    current_page = EDITOR_PAGE_FAULTS;
                     LoadFaultsPage();
                     SyncEditorFromDisplay(pixels, bitmap);
                     break;
 
                 case SDLK_3:
+                    current_page = EDITOR_PAGE_WARNINGS;
                     LoadWarningsPage();
                     SyncEditorFromDisplay(pixels, bitmap);
                     break;
 
                 case SDLK_4:
+                    current_page = EDITOR_PAGE_TEMP;
                     LoadTemperaturePage();
                     SyncEditorFromDisplay(pixels, bitmap);
                     break;
 
                 case SDLK_5:
+                    current_page = EDITOR_PAGE_DEBUG;
                     LoadDebugPage();
                     SyncEditorFromDisplay(pixels, bitmap);
                     break;
@@ -288,7 +346,7 @@ int main(void)
 
                 case SDLK_s:
                     LcdBitmapEncode(&pixels[0][0], EDITOR_WIDTH, EDITOR_HEIGHT, bitmap);
-                    SaveBitmap(bitmap);
+                    SaveBitmap(bitmap, current_page);
                     break;
 
                 default:

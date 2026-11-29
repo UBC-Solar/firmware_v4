@@ -18,8 +18,8 @@
 #include "lcd_bitmap_warnings.h"
 #define LOADED_BITMAP lcd_bitmap_warnings
 #elif defined(LOAD_TEMPERATURE_BITMAP)
-#include "lcd_bitmap_temperature.h"
-#define LOADED_BITMAP lcd_bitmap_temperature
+#include "lcd_bitmap_temp.h"
+#define LOADED_BITMAP lcd_bitmap_temp
 #elif defined(LOAD_DEBUG_BITMAP)
 #include "lcd_bitmap_debug.h"
 #define LOADED_BITMAP lcd_bitmap_debug
@@ -242,6 +242,73 @@ static void LoadDebugPage(void)
     printf("Loaded Debug page\n");
 }
 
+static void SaveSelection(uint8_t pixels[EDITOR_HEIGHT][EDITOR_WIDTH], uint8_t x1, uint8_t y1, uint8_t x2, uint8_t y2)
+{
+    uint8_t left = x1 < x2 ? x1 : x2;
+    uint8_t right = x1 > x2 ? x1 : x2;
+    uint8_t top = y1 < y2 ? y1 : y2;
+    uint8_t bottom = y1 > y2 ? y1 : y2;
+
+    uint8_t width = right - left + 1;
+    uint8_t height = bottom - top + 1;
+
+    uint16_t bitmap_size = width * ((height + 7) / 8);
+
+    static uint8_t selected_pixels[EDITOR_WIDTH * EDITOR_HEIGHT];
+    static uint8_t selected_bitmap[EDITOR_BITMAP_SIZE];
+
+    for (uint8_t y = 0; y < height; y++)
+    {
+        for (uint8_t x = 0; x < width; x++)
+        {
+            selected_pixels[y * width + x] = pixels[top + y][left + x];
+        }
+    }
+
+    LcdBitmapEncode(selected_pixels, width, height, selected_bitmap);
+
+    FILE* file = fopen("firmware/components/drd/app/lcd_bitmap_selection.h", "w");
+
+    if (!file)
+    {
+        printf("Failed to save selected bitmap\n");
+        return;
+    }
+
+    fprintf(file, "#ifndef LCD_BITMAP_SELECTION_H\n");
+    fprintf(file, "#define LCD_BITMAP_SELECTION_H\n\n");
+    fprintf(file, "#include <stdint.h>\n\n");
+
+    fprintf(file, "#define LCD_BITMAP_SELECTION_WIDTH %u\n", width);
+    fprintf(file, "#define LCD_BITMAP_SELECTION_HEIGHT %u\n", height);
+    fprintf(file, "#define LCD_BITMAP_SELECTION_SOURCE_X %u\n", left);
+    fprintf(file, "#define LCD_BITMAP_SELECTION_SOURCE_Y %u\n\n", top);
+
+    fprintf(file, "static const uint8_t lcd_bitmap_selection[%u] =\n{\n", bitmap_size);
+
+    for (uint16_t i = 0; i < bitmap_size; i++)
+    {
+        fprintf(file, "0x%02X", selected_bitmap[i]);
+
+        if (i < bitmap_size - 1)
+        {
+            fprintf(file, ", ");
+        }
+
+        if ((i + 1) % 16 == 0)
+        {
+            fprintf(file, "\n");
+        }
+    }
+
+    fprintf(file, "};\n\n");
+    fprintf(file, "#endif\n");
+
+    fclose(file);
+
+    printf("Saved %ux%u bitmap from (%u, %u) to (%u, %u)\n", width, height, left, top, right, bottom);
+}
+
 int main(void)
 {
     if (LcdSimDisplayInit() != 0)
@@ -252,6 +319,15 @@ int main(void)
     uint8_t pixels[EDITOR_HEIGHT][EDITOR_WIDTH] = {0};
     uint8_t bitmap[EDITOR_BITMAP_SIZE];
     uint8_t current_page = EDITOR_PAGE_DRIVE;
+
+    bool selection_mode = false;
+    bool selection_start_set = false;
+    bool selection_ready = false;
+
+    uint8_t selection_x1 = 0;
+    uint8_t selection_y1 = 0;
+    uint8_t selection_x2 = 0;
+    uint8_t selection_y2 = 0;
 
 #if defined(LOAD_DRIVE_BITMAP) || defined(LOAD_FAULTS_BITMAP) || defined(LOAD_WARNINGS_BITMAP) || defined(LOAD_TEMPERATURE_BITMAP) || defined(LOAD_DEBUG_BITMAP)
 
@@ -275,6 +351,8 @@ int main(void)
     printf("5 = Debug\n");
     printf("E = Print bitmap\n");
     printf("S = Save bitmap\n");
+    printf("C = Select bitmap region\n");
+    printf("X = Save selected region\n");
 
     SDL_Event event;
     int running = 1;
@@ -295,13 +373,43 @@ int main(void)
 
                 if (LcdSimDisplayWindowToPixel(event.button.x, event.button.y, &lcd_x, &lcd_y))
                 {
-                    pixels[lcd_y][lcd_x] ^= 1;
+                    if (selection_mode)
+                    {
+                        if (!selection_start_set)
+                        {
+                            selection_x1 = lcd_x;
+                            selection_y1 = lcd_y;
+                            selection_start_set = true;
+                            selection_ready = false;
 
-                    LcdBitmapEncode(&pixels[0][0], EDITOR_WIDTH, EDITOR_HEIGHT, bitmap);
-                    LcdDriverDrawBitmap(0, 0, EDITOR_WIDTH, EDITOR_HEIGHT, bitmap);
-                    LcdDriverRefresh();
+                            printf("Selection start: (%u, %u)\n", lcd_x, lcd_y);
+                        }
+                        else
+                        {
+                            selection_x2 = lcd_x;
+                            selection_y2 = lcd_y;
 
-                    printf("Pixel (%u, %u): %s\n", lcd_x, lcd_y, pixels[lcd_y][lcd_x] ? "ON" : "OFF");
+                            selection_start_set = false;
+                            selection_mode = false;
+                            selection_ready = true;
+
+                            printf("Selection end: (%u, %u)\n", lcd_x, lcd_y);
+                            printf("Press X to export selected area\n");
+                        }
+                    }
+                    else
+                    {
+                        pixels[lcd_y][lcd_x] ^= 1;
+
+                        LcdBitmapEncode(&pixels[0][0], EDITOR_WIDTH, EDITOR_HEIGHT, bitmap);
+                        LcdDriverDrawBitmap(0, 0, EDITOR_WIDTH, EDITOR_HEIGHT, bitmap);
+                        LcdDriverRefresh();
+
+                        printf("Pixel (%u, %u): %s\n",
+                               lcd_x,
+                               lcd_y,
+                               pixels[lcd_y][lcd_x] ? "ON" : "OFF");
+                    }
                 }
             }
 
@@ -347,6 +455,24 @@ int main(void)
                 case SDLK_s:
                     LcdBitmapEncode(&pixels[0][0], EDITOR_WIDTH, EDITOR_HEIGHT, bitmap);
                     SaveBitmap(bitmap, current_page);
+                    break;
+
+                case SDLK_c:
+                    selection_mode = true;
+                    selection_start_set = false;
+                    selection_ready = false;
+                    printf("Selection mode: click two corners\n");
+                    break;
+                
+                case SDLK_x:
+                    if (selection_ready)
+                    {
+                        SaveSelection(pixels, selection_x1, selection_y1, selection_x2, selection_y2);
+                    }
+                    else
+                    {
+                        printf("No selection available. Press C and select two corners first.\n");
+                    }
                     break;
 
                 default:

@@ -102,10 +102,16 @@ static bool IsFakedDistCanId(uint16_t id);
 static void FakeDistInputs(void);
 static bool PrintDistOverrides(void);
 
+// Bench overrides: IMD hooks
+static void BlockImdPinInterrupts(void);
+static void FakeImdInputs(void);
+static bool PrintImdOverrides(void);
+
 // Bench overrides: HVC fake parts and hooks
 #if FAKE_PRECHARGE_VOLTAGE
 static void FakePrechargeVoltage(void);
 #endif // FAKE_PRECHARGE_VOLTAGE
+static void BlockHvcPinInterrupts(void);
 static void FakeHvcInputs(void);
 static bool PrintHvcOverrides(void);
 
@@ -228,7 +234,7 @@ static void TestIntCan(void) {
 //   Block<Board>PinInterrupts()     pin interrupts to turn off
 //   Fake<Board>Inputs()             fake values to write this pass
 //   Print<Board>Overrides()         [BENCH] line for each override on, at startup
-// Grouped by board like hvc_defs.h: MST, TEL, DIST, HVC.
+// Grouped by board like hvc_defs.h: MST, TEL, DIST, IMD, HVC.
 // Only the entry points are called from outside (HVC_Init(), HVC_Main(), and DEBUG_Output_Init()).
 
 // --- Entry points ---
@@ -275,7 +281,8 @@ size_t TESTS_BenchRemoveFakedCanIds(const uint16_t *ids, size_t count, uint16_t 
 void TESTS_BenchBlockFakedPinInterrupts(void) {
     if (HVC_TEST == TEST_NONE) { // Bench overrides do nothing during a hardware test
         BlockMstPinInterrupts();
-        // TODO: HVC (IGNORE_ESTOP, IGNORE_IMD, ...)
+        BlockImdPinInterrupts();
+        BlockHvcPinInterrupts();
     }
 }
 
@@ -289,6 +296,7 @@ void TESTS_BenchFakeInputs(void) {
     FakeMstInputs();
     FakeTelInputs();
     FakeDistInputs();
+    FakeImdInputs();
     FakeHvcInputs();
 }
 
@@ -309,6 +317,7 @@ void TESTS_BenchPrintOverrides(void) {
     any_on = PrintMstOverrides() || any_on; // Hook first, so every hook runs
     any_on = PrintTelOverrides() || any_on;
     any_on = PrintDistOverrides() || any_on;
+    any_on = PrintImdOverrides() || any_on;
     any_on = PrintHvcOverrides() || any_on;
 
     if (!any_on) {
@@ -880,10 +889,58 @@ static bool PrintDistOverrides(void) {
     return any_on;
 }
 
+// --- IMD ---
+// Ignores: IGNORE_IMD_FAULT
+// TODO: IMD: fakes once the IMD board has firmware
+
+/**
+ * @brief IMD hook: turns off the real IMD_GPIO_IN interrupt when it is ignored.
+ *
+ * IGNORE_IMD_FAULT: a real IMD fault never reaches the HVC.
+ * Called by TESTS_BenchBlockFakedPinInterrupts().
+ */
+static void BlockImdPinInterrupts(void) {
+#if IGNORE_IMD_FAULT
+    CLEAR_BIT(EXTI->IMR, IMD_GPIO_IN_Pin); // EXTI line n is pin n
+#endif // IGNORE_IMD_FAULT
+}
+
+/**
+ * @brief IMD hook: hides the real IMD fault pin when it is ignored. Called by
+ *        TESTS_BenchFakeInputs().
+ *
+ * IGNORE_IMD_FAULT: every pass, writes low over the real pin in g_shared.pins.imd_fault, so the
+ * startup pin check (CheckStartupFaultPins(), fsm.c) never sees it high.
+ *
+ * Side effects: may write g_shared.pins.imd_fault.
+ */
+static void FakeImdInputs(void) {
+#if IGNORE_IMD_FAULT
+    g_shared.pins.imd_fault = GPIO_PIN_RESET; // Replaces the real pin's level
+#endif // IGNORE_IMD_FAULT
+}
+
+/**
+ * @brief IMD hook: prints a [BENCH] line for each IMD override that is on.
+ *        Called by TESTS_BenchPrintOverrides().
+ *
+ * @return true if any IMD override is on.
+ */
+static bool PrintImdOverrides(void) {
+    bool any_on = false;
+
+    if (IGNORE_IMD_FAULT) {
+        any_on = true;
+        PRINT_BENCH("IGNORE_IMD_FAULT on");
+    }
+    return any_on;
+}
+
 // --- HVC ---
 // Fakes:   FAKE_PRECHARGE_VOLTAGE
-// TODO: IGNORE_ESTOP, IGNORE_IMD, IGNORE_HV_CURRENT, IGNORE_DCDC_TEMP (see hvc_defs.h).
-// The pin ones also need BlockHvcPinInterrupts().
+// Ignores: IGNORE_ESTOP, IGNORE_HV_CURRENT_ALERT
+// IGNORE_HV_CURRENT_STM_CHECK and IGNORE_DCDC_TEMP have no code here: they set their checks' limits
+// in hvc_defs.h.
 
 #if FAKE_PRECHARGE_VOLTAGE
 /**
@@ -912,12 +969,39 @@ static void FakePrechargeVoltage(void) {
 #endif // FAKE_PRECHARGE_VOLTAGE
 
 /**
+ * @brief HVC hook: turns off the real ESTOP and HV_CURRENT_ALERT interrupts when they are ignored.
+ *
+ * IGNORE_ESTOP: pressing ESTOP never reaches the HVC, so ESTOP_LED stays off too.
+ * IGNORE_HV_CURRENT_ALERT: the shunt monitor's alert never reaches the HVC.
+ * Called by TESTS_BenchBlockFakedPinInterrupts().
+ */
+static void BlockHvcPinInterrupts(void) {
+#if IGNORE_ESTOP
+    CLEAR_BIT(EXTI->IMR, ESTOP_Pin); // EXTI line n is pin n
+#endif // IGNORE_ESTOP
+#if IGNORE_HV_CURRENT_ALERT
+    CLEAR_BIT(EXTI->IMR, HV_CURRENT_ALERT_Pin);
+#endif // IGNORE_HV_CURRENT_ALERT
+}
+
+/**
  * @brief HVC hook: runs the fake HVC parts switched on. Called by TESTS_BenchFakeInputs().
+ *
+ * IGNORE_ESTOP, IGNORE_HV_CURRENT_ALERT: every pass, writes low over the real pin in g_shared.pins,
+ * so the startup pin check (CheckStartupFaultPins(), fsm.c) never sees it high.
+ *
+ * Side effects: may write g_shared.pins.estop or hv_current_alert.
  */
 static void FakeHvcInputs(void) {
 #if FAKE_PRECHARGE_VOLTAGE
     FakePrechargeVoltage();
 #endif // FAKE_PRECHARGE_VOLTAGE
+#if IGNORE_ESTOP
+    g_shared.pins.estop = GPIO_PIN_RESET; // Replaces the real pin's level
+#endif // IGNORE_ESTOP
+#if IGNORE_HV_CURRENT_ALERT
+    g_shared.pins.hv_current_alert = GPIO_PIN_RESET; // Replaces the real pin's level
+#endif // IGNORE_HV_CURRENT_ALERT
 }
 
 /**
@@ -932,6 +1016,22 @@ static bool PrintHvcOverrides(void) {
     if (FAKE_PRECHARGE_VOLTAGE) {
         any_on = true;
         PRINT_BENCH("FAKE_PRECHARGE_VOLTAGE on");
+    }
+    if (IGNORE_ESTOP) {
+        any_on = true;
+        PRINT_BENCH("IGNORE_ESTOP on");
+    }
+    if (IGNORE_HV_CURRENT_ALERT) {
+        any_on = true;
+        PRINT_BENCH("IGNORE_HV_CURRENT_ALERT on");
+    }
+    if (IGNORE_HV_CURRENT_STM_CHECK) {
+        any_on = true;
+        PRINT_BENCH("IGNORE_HV_CURRENT_STM_CHECK on");
+    }
+    if (IGNORE_DCDC_TEMP) {
+        any_on = true;
+        PRINT_BENCH("IGNORE_DCDC_TEMP on");
     }
     return any_on;
 }

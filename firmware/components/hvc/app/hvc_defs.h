@@ -103,17 +103,24 @@
 // Ignored faults
 #define IGNORE_DIST_FAULT               false  // DIST fault CAN message doesn't fault
 
+// --- IMD ---
+// TODO: IMD: bench fakes once the IMD board has firmware
+
+// Ignored faults
+#define IGNORE_IMD_FAULT                false  // IMD fault pin high doesn't fault
+
 // --- HVC ---
 
 // Precharge voltage
 #define FAKE_PRECHARGE_VOLTAGE          false  // Fakes ADC (reads as charged; still waits min time)
 
 // Ignored faults
-// Ideas, not implemented yet:
-//   IGNORE_ESTOP           - don't fault when ESTOP is pressed
-//   IGNORE_IMD             - don't fault on the IMD fault input
-//   IGNORE_HV_CURRENT      - don't fault on the shunt monitor's overcurrent / reverse current alert
-//   IGNORE_DCDC_TEMP       - don't fault on DCDC over-temperature (limit is still a dummy value)
+// Both HV current switches on ignores current faults completely (Ex. noisy readings).
+// Ignored readings (current, DCDC temperature) are still read and sent.
+#define IGNORE_ESTOP                    false  // ESTOP pin high doesn't fault
+#define IGNORE_HV_CURRENT_ALERT         false  // Shunt monitor's alert pin doesn't fault
+#define IGNORE_HV_CURRENT_STM_CHECK     false  // STM's own check of the reading doesn't fault
+#define IGNORE_DCDC_TEMP                false  // DCDC over-temperature doesn't fault
 
 // ==== Debug output ====
 // Controls what is printed over SWO (the debugger's trace pin, through debug_io).
@@ -197,6 +204,13 @@
 // --- Fault limits (shunt monitor alert, and the STM's own check) ---
 #define SHUNT_OVERCURRENT_A             60U // Positive overcurrent limit (A)
 #define SHUNT_REVERSE_CURRENT_A         20U // Reverse current magnitude limit (A)
+
+// Limits the STM's own check uses (mA): the ones above, or out of reach with
+// IGNORE_HV_CURRENT_STM_CHECK
+#define SHUNT_CHECK_OVERCURRENT_MA \
+    (IGNORE_HV_CURRENT_STM_CHECK ? INT32_MAX : (int32_t)(SHUNT_OVERCURRENT_A * 1000U))
+#define SHUNT_CHECK_REVERSE_CURRENT_MA \
+    (IGNORE_HV_CURRENT_STM_CHECK ? INT32_MIN : -(int32_t)(SHUNT_REVERSE_CURRENT_A * 1000U))
 
 // ==== ADC ====
 // ADC offset error, measured during ADC characterization: the ADC reads this many bits off from the
@@ -298,9 +312,12 @@
 // While it is not in use after that (it never took over, or dropped out), the LV supply is on the
 // supp battery: the HVC sets the dcdc_dropout warning and keeps running.
 // The warning clears when the DCDC takes over again.
-// Its thermistor temperature is checked in STATE_MONITORING.
+// Its thermistor temperature is checked every pass, in every state.
 
-#define DCDC_TEMP_MAX_MC                80000
+#define DCDC_TEMP_MAX_MC                80000 // Over-temperature limit (mC), a placeholder value
+
+// Limit the check uses (mC): DCDC_TEMP_MAX_MC, or out of reach with IGNORE_DCDC_TEMP
+#define DCDC_TEMP_CHECK_MAX_MC          (IGNORE_DCDC_TEMP ? INT32_MAX : DCDC_TEMP_MAX_MC)
 
 // ==== Charging ====
 // Build variant for charging the pack from the HK-MF-103-32 charger over CAN.

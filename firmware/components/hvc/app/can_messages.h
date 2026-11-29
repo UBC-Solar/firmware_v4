@@ -51,6 +51,9 @@
 #define MST_HEARTBEAT_ID            0x200U
 #define MST_VOLT_SUMMARY_ID         0x201U
 
+// --- IMD ---
+// TODO: IMD: its CAN IDs, once the IMD board's messages are defined
+
 // --- Charger (HK-MF-103-32) ---
 // Extended ID, so not in CAN_RX_IDS: HVC_Init() gives it its own filter bank (CAN_InitExtFilter())
 #define CHARGER_STATUS_ID           0x18FF50E5U

@@ -47,10 +47,11 @@ static void LvPowerup(void);
 static void Monitoring(void);
 static void Fault(void);
 
-// Fault, heartbeat, shunt current, and supp battery checks
+// Fault, heartbeat, shunt current, DCDC temperature, and supp battery checks
 static void CheckStartupFaultPins(void);
 static void CheckHeartbeats(void);
 static void CheckShuntCurrent(void);
+static void CheckDcdcTemp(void);
 static void CheckSuppVoltage(void);
 
 // Status LEDs
@@ -94,22 +95,24 @@ void FSM_Init(void) {
  * @brief Runs one pass of the FSM. Call from HVC_Main() every pass.
  *
  * In order: prints the debug output (DEBUG_Output_Run(), debug_output.c), checks heartbeat
- * timeouts and the shunt current, switches to STATE_FAULT if any fault flag is set, sends periodic
- * CAN messages, updates the supp-low LED, blinks DEBUG_LED, then runs the current state's function.
+ * timeouts, the shunt current, and the DCDC temperature, switches to STATE_FAULT if any fault flag
+ * is set, sends periodic CAN messages, updates the supp-low LED, blinks DEBUG_LED, then runs the
+ * current state's function.
  *
  * A fault reaches STATE_FAULT one of two ways.
  * A state that finds a fault sets its flag and goes to STATE_FAULT itself, in the same pass.
  * An interrupt only sets a flag; the FSM_AnyFaultActive() check here then moves to STATE_FAULT
  * on the next pass.
  *
- * Side effects: may set heartbeat timeout flags, overcurrent, or reverse_current, and change
- * g_state.
+ * Side effects: may set heartbeat timeout flags, overcurrent, reverse_current, or dcdc_overtemp,
+ * and change g_state.
  */
 void FSM_Run(void) {
     DEBUG_Output_Run(); // First, so it sees this pass's flags before anything clears them
 
     CheckHeartbeats();
     CheckShuntCurrent();
+    CheckDcdcTemp();
 
     if (FSM_AnyFaultActive()) {
         g_state = STATE_FAULT;
@@ -602,24 +605,18 @@ static void LvPowerup(void) {
 }
 
 /**
- * @brief Normal driving state. Checks the DCDC temperature.
+ * @brief Normal driving state. Stays here until a fault.
  *
- * With CHARGE_BATTERY, also answers each charger status message with a charger control message,
- * so the charger only outputs while it is connected and the HVC is in this state.
+ * With CHARGE_BATTERY, answers each charger status message with a charger control message, so the
+ * charger only outputs while it is connected and the HVC is in this state.
  *
- * Other faults (ESTOP, IMD, MST, DIST, current, heartbeats) are caught by FSM_Run().
+ * Faults (ESTOP, IMD, MST, DIST, current, DCDC temperature, heartbeats) are caught by FSM_Run().
  * A DCDC dropout here is only a warning (FSM_DcdcDropoutCallback()): the HVC stays in this state.
  *
- * Exit Condition: DCDC temperature above DCDC_TEMP_MAX_MC.
+ * Exit Condition: any fault flag set (FSM_Run()).
  * Exit State: STATE_FAULT
  */
 static void Monitoring(void) {
-    if (g_shared.adc.dcdc_temp_mc > DCDC_TEMP_MAX_MC) {
-        g_fault_flags.dcdc_overtemp = true;
-        g_state = STATE_FAULT;
-        return;
-    }
-
 #if CHARGE_BATTERY
     // Only send the charger control message while the charger is connected (status msg received)
     if (g_shared.charger_status_received) {
@@ -921,8 +918,9 @@ static void CheckHeartbeats(void) {
  *        both.
  *
  * The STM's own check, as a backup to the shunt monitor's alert pin
- * (FSM_HvCurrentAlertCallback()): a reading past SHUNT_OVERCURRENT_A or SHUNT_REVERSE_CURRENT_A
- * sets that fault, even if the alert never reaches the STM.
+ * (FSM_HvCurrentAlertCallback()): a reading past SHUNT_CHECK_OVERCURRENT_MA or
+ * SHUNT_CHECK_REVERSE_CURRENT_MA (hvc_defs.h) sets that fault, even if the alert never reaches the
+ * STM.
  * Does nothing once either fault is set.
  * Called by FSM_Run() every pass.
  *
@@ -937,10 +935,27 @@ static void CheckShuntCurrent(void) {
     // the same fault as here, never the other one
     int32_t current_ma = g_shared.shunt.current_ma;
 
-    if (current_ma > (int32_t)(SHUNT_OVERCURRENT_A * 1000U)) {
+    if (current_ma > SHUNT_CHECK_OVERCURRENT_MA) {
         g_fault_flags.overcurrent = true;
-    } else if (current_ma < -(int32_t)(SHUNT_REVERSE_CURRENT_A * 1000U)) {
+    } else if (current_ma < SHUNT_CHECK_REVERSE_CURRENT_MA) {
         g_fault_flags.reverse_current = true;
+    }
+}
+
+// --- DCDC ---
+
+/**
+ * @brief Sets the DCDC over-temperature fault from this pass's thermistor reading.
+ *
+ * A reading above DCDC_TEMP_CHECK_MAX_MC (hvc_defs.h) sets the fault.
+ * Checked in every state: before the DCDC runs, the reading is about room temperature.
+ * Called by FSM_Run() every pass.
+ *
+ * Side effects: may set g_fault_flags.dcdc_overtemp.
+ */
+static void CheckDcdcTemp(void) {
+    if (g_shared.adc.dcdc_temp_mc > DCDC_TEMP_CHECK_MAX_MC) {
+        g_fault_flags.dcdc_overtemp = true;
     }
 }
 

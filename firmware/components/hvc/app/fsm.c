@@ -53,6 +53,9 @@ static void CheckHeartbeats(void);
 static void CheckShuntCurrent(void);
 static void CheckSuppVoltage(void);
 
+// Status LEDs
+static void BlinkDebugLed(void);
+
 // ==== Global variables ====
 // The one variable of each HVC-wide type (types in hvc_types.h).
 // Any file that includes fsm.h can use them.
@@ -91,7 +94,7 @@ void FSM_Init(void) {
  *
  * In order: prints the debug output (DEBUG_Output_Run(), debug_output.c), checks heartbeat
  * timeouts and the shunt current, switches to STATE_FAULT if any fault flag is set, sends periodic
- * CAN messages, updates the supp-low LED, then runs the current state's function.
+ * CAN messages, updates the supp-low LED, blinks DEBUG_LED, then runs the current state's function.
  *
  * A fault reaches STATE_FAULT one of two ways.
  * A state that finds a fault sets its flag and goes to STATE_FAULT itself, in the same pass.
@@ -113,6 +116,7 @@ void FSM_Run(void) {
 
     CAN_Messages_SendAll();
     CheckSuppVoltage();
+    BlinkDebugLed();
 
     switch (g_state) {
         case STATE_RESET:
@@ -744,7 +748,7 @@ void FSM_DcdcFaultCallback(bool armed) {
 // ==== Helpers ====
 // Small functions used by the states and FSM_Run().
 // Grouped by topic: general ones first (Timing, Faults), then in hvc_defs.h order (Heartbeats,
-// HV current shunt, Supplemental battery, Contactors).
+// HV current shunt, Supplemental battery, Status LEDs, Contactors).
 // Debug output helpers are in debug_output.c.
 
 // --- Timing ---
@@ -916,6 +920,30 @@ static void CheckSuppVoltage(void) {
 
     GPIO_PinState state = (supp_mv < SUPP_LOW_THRESHOLD_MV) ? GPIO_PIN_SET : GPIO_PIN_RESET;
     GPIO_Write(SUPP_LOW_LED_GPIO_Port, SUPP_LOW_LED_Pin, state);
+}
+
+// --- Status LEDs ---
+
+/**
+ * @brief Blinks DEBUG_LED, to show the FSM is running.
+ *
+ * Toggles every DEBUG_LED_STARTUP_BLINK_MS until the FSM first reaches STATE_MONITORING, then every
+ * DEBUG_LED_RUNNING_BLINK_MS.
+ * STATE_FAULT does not change the rate: it stays what it was before the fault.
+ * Called by FSM_Run() every pass, so a DEBUG_LED that stops blinking means the main loop is stuck.
+ */
+static void BlinkDebugLed(void) {
+    static bool startup_done = false; // Set once the FSM has reached STATE_MONITORING
+
+    if (g_state == STATE_MONITORING) {
+        startup_done = true;
+    }
+
+    uint32_t blink_ms = startup_done ? DEBUG_LED_RUNNING_BLINK_MS : DEBUG_LED_STARTUP_BLINK_MS;
+
+    if (FSM_TimerElapsed(blink_ms, &g_ticks.debug_led)) {
+        GPIO_Toggle(DEBUG_LED_GPIO_Port, DEBUG_LED_Pin);
+    }
 }
 
 // --- Contactors ---

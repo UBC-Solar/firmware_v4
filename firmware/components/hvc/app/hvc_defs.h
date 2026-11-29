@@ -209,9 +209,14 @@
 #define LV_CURRENT_SENSOR_MV_PER_A      200 // A3 sensitivity (both B/U variants)
 
 // ==== Status LEDs ====
+// DEBUG_LED blinks whenever the FSM is running: fast until start-up is done, then slow.
+// A fault does not change its rate.
+// If it stops blinking, the main loop is stuck (it also stays still during a hardware test).
 // FAULT_LED blinks in STATE_FAULT.
 // (ESTOP_LED and SUPP_LOW_LED are only on or off, so they have no settings.)
 
+#define DEBUG_LED_STARTUP_BLINK_MS      100U // DEBUG_LED toggle period until STATE_MONITORING
+#define DEBUG_LED_RUNNING_BLINK_MS      500U // DEBUG_LED toggle period from STATE_MONITORING on
 #define FAULT_LED_BLINK_MS              200U // FAULT_LED toggle period
 
 // ==== State timeouts ====

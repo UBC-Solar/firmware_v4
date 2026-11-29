@@ -542,13 +542,14 @@ static bool PrintNextDumpSection(void) {
             break;
         case DUMP_TIMERS:
             PRINT_DUMP("timers (ms since each one last started): state_timeout %lu, "
-                       "state_delay %lu, lv_powerup_retry %lu, fault_led %lu, "
+                       "state_delay %lu, lv_powerup_retry %lu, fault_led %lu, debug_led %lu, "
                        "tel_heartbeat %lu, dist_heartbeat %lu, mst_heartbeat %lu, can_tx %lu, "
                        "shunt_read %lu, shunt_current_tx %lu, hvc_heartbeat %lu",
                        (unsigned long)(now_ms - g_ticks.state_timeout),
                        (unsigned long)(now_ms - g_ticks.state_delay),
                        (unsigned long)(now_ms - g_ticks.lv_powerup_retry),
                        (unsigned long)(now_ms - g_ticks.fault_led),
+                       (unsigned long)(now_ms - g_ticks.debug_led),
                        (unsigned long)(now_ms - g_ticks.tel_heartbeat),
                        (unsigned long)(now_ms - g_ticks.dist_heartbeat),
                        (unsigned long)(now_ms - g_ticks.mst_heartbeat),

@@ -134,6 +134,7 @@ typedef struct {
     uint32_t state_delay;      // Start of the current wait inside a state (fans, contactors, ...)
     uint32_t lv_powerup_retry; // LV power-up request resend
     uint32_t fault_led;        // FAULT_LED blink
+    uint32_t debug_led;        // DEBUG_LED blink
 
     // Heartbeat timeouts.
     // Started when the board's check is enabled, then restarted by each heartbeat received, in

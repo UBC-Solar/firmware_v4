@@ -118,6 +118,7 @@
 #define SHOW_STATES                     true  // [STATE] Every state change
 #define SHOW_FAULTS                     true  // [FAULT] Each fault once, with its cause and value
 #define SHOW_CHARGER                    true  // [CHRG]  Charger status frames (CHARGE_BATTERY only)
+#define SHOW_HVC_HEARTBEAT              true  // [HEART] One line per HVC CAN heartbeat: alive check
 
 // --- For debugging (off by default) ---
 #define SHOW_STEPS                      false // [STEP]  Steps inside each state (NEG closed, ...)

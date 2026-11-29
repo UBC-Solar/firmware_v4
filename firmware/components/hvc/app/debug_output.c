@@ -9,13 +9,14 @@
  *   [TEST]               hardware test running, its results (tests.c)
  *   [STATE]              every state change (here)
  *   [FAULT]              each fault flag once, with its cause and value (here)
+ *   [WARN]               each warning flag once, with its cause (here)
  *   [STEP]               steps inside each state (fsm.c)
  *   [CAN]                first heartbeat of each board (here), LV requests (can_messages.c)
  *   [MEAS] [PINS] [HB]   reports: values printed every REPORT_INTERVAL_MS (here)
  *   [DUMP]               every value the HVC holds, as a last resort (here)
  *
  * Rules that keep the output readable:
- *   Events (states, faults, steps) print once, when they happen.
+ *   Events (states, faults, warnings, steps) print once, when they happen.
  *   Values that keep changing only print in the reports and the dump.
  *   At most one report or dump line per pass: the dump prints one section per pass, and
  *   reports that are due wait their turn.
@@ -53,6 +54,7 @@ static void PrintStateChange(FsmState old_state, FsmState new_state);
 static void PrintNewFaults(void);
 static void PrintFaultLines(bool in_dump);
 static uint32_t CountSetFlags(const volatile FaultFlags *flags);
+static void PrintNewWarnings(void);
 static void PrintFirstHeartbeats(void);
 
 // Reports
@@ -113,6 +115,7 @@ void DEBUG_Output_Run(void) {
     // Events: each prints once, when it happens
     PrintStateChange(last_state, state);
     PrintNewFaults(); // After the state change, so the causes follow "-> FAULT"
+    PrintNewWarnings();
     PrintFirstHeartbeats();
     last_state = state;
 
@@ -282,8 +285,6 @@ static void PrintFaultLines(bool in_dump) {
                      (long)g_shared.shunt.current_ma, SHUNT_REVERSE_CURRENT_A,
                      (int)g_shared.pins.hv_current_alert);
     PRINT_FAULT_LINE(dist_fault, "DIST sent a fault message");
-    PRINT_FAULT_LINE(dcdc_fault, "DCDC_ACTIVE went high (DCDC stopped supplying LV)");
-    PRINT_FAULT_LINE(supp_fault, "SUPP_ACTIVE high at startup (supp battery not in use)");
     PRINT_FAULT_LINE(watchdog_fired, "watchdog reset: a pass took too long");
     PRINT_FAULT_LINE(dcdc_overtemp, "DCDC %ld mC, limit %d mC",
                      (long)g_shared.adc.dcdc_temp_mc, (int)DCDC_TEMP_MAX_MC);
@@ -336,6 +337,26 @@ static uint32_t CountSetFlags(const volatile FaultFlags *flags) {
         }
     }
     return count;
+}
+
+/**
+ * @brief Prints each warning flag that is set, once, with its cause.
+ *
+ * Prints on the pass the warning is first seen: a warning does not change the state, so there is
+ * nothing to wait for.
+ * To add a warning flag: add its lines here, and its value to the dump (DUMP_WARNINGS).
+ */
+static void PrintNewWarnings(void) {
+    static WarningFlags printed = {0}; // Warnings whose [WARN] line was already printed
+
+    if (g_warning_flags.dcdc_dropout && !printed.dcdc_dropout) {
+        printed.dcdc_dropout = true;
+        PRINT_WARN("dcdc_dropout: DCDC_ACTIVE went high, LV supply swapped from the DCDC to supp");
+    }
+    if (g_warning_flags.supp_dropout && !printed.supp_dropout) {
+        printed.supp_dropout = true;
+        PRINT_WARN("supp_dropout: SUPP_ACTIVE high at startup (supp battery not in use)");
+    }
 }
 
 /**
@@ -463,6 +484,7 @@ static void HeartbeatAgeText(char *text, size_t size, bool check_enabled, uint32
 typedef enum {
     DUMP_BEGIN = 0,
     DUMP_FAULTS,
+    DUMP_WARNINGS,
     DUMP_ADC,
     DUMP_CAN_RX,
     DUMP_PINS,
@@ -510,6 +532,10 @@ static bool PrintNextDumpSection(void) {
             } else {
                 PRINT_DUMP("faults: none");
             }
+            break;
+        case DUMP_WARNINGS:
+            PRINT_DUMP("warnings: dcdc_dropout %d, supp_dropout %d",
+                       (int)g_warning_flags.dcdc_dropout, (int)g_warning_flags.supp_dropout);
             break;
         case DUMP_ADC:
             PRINT_DUMP("adc: supp %ld mV, LV current %ld mA, DCDC %ld mC, motor side %ld mV, "

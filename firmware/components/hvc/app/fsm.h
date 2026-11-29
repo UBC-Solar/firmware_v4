@@ -2,8 +2,8 @@
  * @file fsm.h
  * @brief Public interface for the HVC finite state machine
  *
- * Include it to use the HVC-wide variables (g_state, g_fault_flags, g_shared, g_ticks) or the
- * public FSM functions.
+ * Include it to use the HVC-wide variables (g_state, g_fault_flags, g_warning_flags, g_shared,
+ * g_ticks) or the public FSM functions.
  * The states and internal checks are static in fsm.c.
  */
 
@@ -18,10 +18,11 @@
 
 // HVC-wide variables, defined in fsm.c
 
-extern volatile FsmState   g_state;
-extern volatile FaultFlags g_fault_flags;
-extern SharedData          g_shared;
-extern Ticks               g_ticks;
+extern volatile FsmState     g_state;
+extern volatile FaultFlags   g_fault_flags;
+extern volatile WarningFlags g_warning_flags;
+extern SharedData            g_shared;
+extern Ticks                 g_ticks;
 
 // Called from hvc_main.c
 void FSM_Init(void);
@@ -32,7 +33,7 @@ void FSM_EstopCallback(void);
 void FSM_ImdFaultCallback(void);
 void FSM_MstFaultCallback(bool armed);
 void FSM_HvCurrentAlertCallback(void);
-void FSM_DcdcFaultCallback(bool armed);
+void FSM_DcdcDropoutCallback(bool armed);
 
 // Helpers used across the HVC app
 bool FSM_TimerElapsed(uint32_t interval_ms, uint32_t *last_tick);

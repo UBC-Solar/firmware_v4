@@ -1,9 +1,9 @@
 /**
  * @file hvc_types.h
- * @brief HVC data types: FSM states, fault flags, shared data, timing ticks.
+ * @brief HVC data types: FSM states, fault flags, warning flags, shared data, timing ticks.
  *
- * Types only: fsm.c creates the one variable of each (g_state, g_fault_flags, g_shared, g_ticks),
- * and fsm.h shares them with the other files.
+ * Types only: fsm.c creates the one variable of each (g_state, g_fault_flags, g_warning_flags,
+ * g_shared, g_ticks), and fsm.h shares them with the other files.
  */
 
 #pragma once
@@ -53,6 +53,8 @@ typedef enum {
  * cleared, so a flag stays set until the HVC resets.
  * SendFaults() sends them over CAN, one bit each in this order: adding or moving a flag changes the
  * CAN layout (see can_messages.h).
+ * Two bits of that message are unused, where dcdc_fault and supp_fault were before they became
+ * warnings (see SendFaults()).
  * Every field must be a bool: FSM_AnyFaultActive() reads the struct as a list of bools.
  */
 typedef struct {
@@ -64,8 +66,6 @@ typedef struct {
     bool overcurrent;
     bool reverse_current;
     bool dist_fault;
-    bool dcdc_fault;
-    bool supp_fault;
     bool watchdog_fired;
     bool dcdc_overtemp;
 
@@ -84,6 +84,19 @@ typedef struct {
     bool mst_heartbeat_timeout;
     bool dist_heartbeat_timeout;
 } FaultFlags;
+
+/**
+ * @brief Every condition the HVC reports but keeps running with, one bool each.
+ *
+ * A warning never changes the FSM state.
+ * Like fault flags, warnings are only set, never cleared, so one stays set until the HVC resets.
+ * SendWarnings() sends them over CAN, one bit each in this order: adding or moving a warning
+ * changes the CAN layout (see can_messages.h).
+ */
+typedef struct {
+    bool dcdc_dropout; // LV supply swapped from the DCDC back to supp while the pack is connected
+    bool supp_dropout; // Supp battery not in use at startup
+} WarningFlags;
 
 /**
  * @brief Values passed between the FSM and the interrupts.

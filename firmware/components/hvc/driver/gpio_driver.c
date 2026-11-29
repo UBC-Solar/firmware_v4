@@ -38,13 +38,14 @@ void GPIO_Toggle(GPIO_TypeDef *port, uint16_t pin) {
  *
  * Each fault input interrupts on both edges (rising and falling, set in cube gpio.c), so this reads
  * the pin to get its level now.
- * High means fault, and the matching callback in fsm.c sets the fault flag.
- * Low does nothing: fault flags are never cleared.
+ * High means fault, and the matching callback in fsm.c sets the fault flag (for DCDC_ACTIVE, a
+ * warning flag).
+ * Low does nothing: fault and warning flags are never cleared.
  * A pin interrupt turned off by the bench overrides (TESTS_BenchBlockFakedPinInterrupts(), tests.c)
  * never reaches here.
  *
- * Side effects: may set g_fault_flags.estop, imd_fault, mst_fault, overcurrent, reverse_current, or
- * dcdc_fault (through the fsm.c callbacks).
+ * Side effects: may set g_fault_flags.estop, imd_fault, mst_fault, overcurrent, or reverse_current,
+ * and g_warning_flags.dcdc_dropout (through the fsm.c callbacks).
  *
  * @param GPIO_Pin Pin that triggered the interrupt (for example, ESTOP_Pin).
  */
@@ -82,9 +83,10 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
             break;
 
         case DCDC_ACTIVE_Pin:
+            // DCDC stopped supplying LV: sets the DCDC dropout warning, not a fault.
             // Ignored until HvConnect() arms it: DCDC_ACTIVE (active-low) is high until then
             if (HAL_GPIO_ReadPin(DCDC_ACTIVE_GPIO_Port, DCDC_ACTIVE_Pin) == GPIO_PIN_SET) {
-                FSM_DcdcFaultCallback(g_shared.dcdc_irq_armed);
+                FSM_DcdcDropoutCallback(g_shared.dcdc_irq_armed);
             }
             break;
 

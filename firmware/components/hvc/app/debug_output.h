@@ -47,6 +47,7 @@
 #define PRINT_TEST(fmt, ...)  PRINT_TAGGED(SHOW_TESTS,        "[TEST]",  fmt, ##__VA_ARGS__)
 #define PRINT_STATE(fmt, ...) PRINT_TAGGED(SHOW_STATES,       "[STATE]", fmt, ##__VA_ARGS__)
 #define PRINT_FAULT(fmt, ...) PRINT_TAGGED(SHOW_FAULTS,       "[FAULT]", fmt, ##__VA_ARGS__)
+#define PRINT_WARN(fmt, ...)  PRINT_TAGGED(SHOW_WARNINGS,     "[WARN]",  fmt, ##__VA_ARGS__)
 #define PRINT_CHRG(fmt, ...)  PRINT_TAGGED(SHOW_CHARGER,      "[CHRG]",  fmt, ##__VA_ARGS__)
 
 // --- For debugging (off by default) ---

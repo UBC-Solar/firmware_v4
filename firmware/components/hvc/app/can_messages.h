@@ -32,6 +32,7 @@
 #define MOTOR_PRECHARGE_ID          0x328U
 #define MPPT_PRECHARGE_ID           0x329U
 #define COMMIT_HASH_ID              0x32BU
+#define WARNING_ID                  0x32CU
 #define CHARGER_CONTROL_ID          0x1806E5F4U // Extended ID, to the HK-MF-103-32 charger
 
 // ==== RX CAN IDs ====

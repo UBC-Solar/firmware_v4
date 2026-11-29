@@ -59,14 +59,15 @@ static void BlinkDebugLed(void);
 // ==== Global variables ====
 // The one variable of each HVC-wide type (types in hvc_types.h).
 // Any file that includes fsm.h can use them.
-// g_fault_flags is volatile because interrupts write it.
+// g_fault_flags and g_warning_flags are volatile because interrupts write them.
 // g_state stays volatile to be safe, but only the main loop writes it.
 // g_shared marks its interrupt-written fields volatile.
 
-volatile FsmState   g_state;
-volatile FaultFlags g_fault_flags;
-SharedData          g_shared;
-Ticks               g_ticks;
+volatile FsmState     g_state;
+volatile FaultFlags   g_fault_flags;
+volatile WarningFlags g_warning_flags;
+SharedData            g_shared;
+Ticks                 g_ticks;
 
 // ==== Public API ====
 // Called from hvc_main.c: FSM_Init() once at startup, FSM_Run() every pass.
@@ -355,7 +356,8 @@ static void FansPowerup(void) {
  * Once the contactors are closed, the power-path prioritizer switches the LV supply from the supp
  * battery to the DCDC.
  * DCDC_ACTIVE and SUPP_ACTIVE are active-low: low = in use.
- * On exit, arms the DCDC_ACTIVE interrupt (dcdc_irq_armed), so a later high counts as a fault.
+ * On exit, arms the DCDC_ACTIVE interrupt (dcdc_irq_armed), so a later high sets the dcdc_dropout
+ * warning.
  *
  * Exit Condition: POS closed at least CONTACTOR_SETTLE_MS ago, DCDC_ACTIVE low and SUPP_ACTIVE
  *                 high.
@@ -610,7 +612,8 @@ static void LvPowerup(void) {
  * With CHARGE_BATTERY, also answers each charger status message with a charger control message,
  * so the charger only outputs while it is connected and the HVC is in this state.
  *
- * Other faults (ESTOP, IMD, MST, DIST, DCDC, current, heartbeats) are caught by FSM_Run().
+ * Other faults (ESTOP, IMD, MST, DIST, current, heartbeats) are caught by FSM_Run().
+ * A DCDC dropout here is only a warning (FSM_DcdcDropoutCallback()): the HVC stays in this state.
  *
  * Exit Condition: DCDC temperature above DCDC_TEMP_MAX_MC.
  * Exit State: STATE_FAULT
@@ -642,7 +645,7 @@ static void Monitoring(void) {
  * Side effects: disarms the DCDC_ACTIVE interrupt (dcdc_irq_armed).
  */
 static void Fault(void) {
-    g_shared.dcdc_irq_armed = false; // Opening the contactors drops the DCDC: not a DCDC fault
+    g_shared.dcdc_irq_armed = false; // Opening the contactors drops the DCDC: not a DCDC dropout
     FSM_OpenAllContactors();
     // Discharge relay coil off, in case STATE_FAULT came mid-pulse (see OpenDischargeRelay())
     GPIO_Write(DISCHARGE_TOGGLE_OFF_GPIO_Port, DISCHARGE_TOGGLE_OFF_Pin, GPIO_PIN_RESET);
@@ -660,7 +663,8 @@ static void Fault(void) {
 // Each one only sets its fault flag (FSM_EstopCallback() also turns on ESTOP_LED): FSM_Run() sees
 // the flag and goes to STATE_FAULT on the next pass.
 // Nothing prints here: the fault is printed from the main loop (debug_output.c).
-// FSM_MstFaultCallback() and FSM_DcdcFaultCallback() do nothing until the FSM arms them.
+// FSM_DcdcDropoutCallback() is the exception: it sets a warning, so the FSM keeps running.
+// FSM_MstFaultCallback() and FSM_DcdcDropoutCallback() do nothing until the FSM arms them.
 
 /**
  * @brief Handles ESTOP going high: turns on ESTOP_LED and sets the estop fault.
@@ -730,18 +734,21 @@ void FSM_HvCurrentAlertCallback(void) {
 }
 
 /**
- * @brief Handles DCDC_ACTIVE going high: sets the DCDC fault if it is armed.
+ * @brief Handles DCDC_ACTIVE going high: sets the DCDC dropout warning if it is armed.
  *
+ * DCDC_ACTIVE going high while the pack is connected means the LV supply swapped from the DCDC back
+ * to the supp battery.
+ * That is a warning, not a fault: the contactors stay closed and the HVC keeps running on supp.
  * DCDC_ACTIVE is active-low and only goes low once the contactors close in HvConnect(), so the GPIO
  * interrupt passes g_shared.dcdc_irq_armed, which only becomes true in HvConnect().
  *
- * Side effects: sets g_fault_flags.dcdc_fault.
+ * Side effects: sets g_warning_flags.dcdc_dropout.
  *
- * @param armed true to record the fault, false to ignore this edge.
+ * @param armed true to record the warning, false to ignore this edge.
  */
-void FSM_DcdcFaultCallback(bool armed) {
+void FSM_DcdcDropoutCallback(bool armed) {
     if (armed) {
-        g_fault_flags.dcdc_fault = true;
+        g_warning_flags.dcdc_dropout = true;
     }
 }
 
@@ -793,20 +800,22 @@ bool FSM_AnyFaultActive(void) {
 }
 
 /**
- * @brief Sets the fault for each fault input that is already in its fault level at startup.
+ * @brief Sets the fault, or the warning, for each input that is already in its fault level at
+ *        startup.
  *
  * Fault inputs only interrupt on a change, so one that is already high at power-up never fires.
  * Reads this pass's g_shared.pins.
  * MASTERBOARD_FAULT is skipped: MST holds it high during the startup handshake.
  * DCDC_ACTIVE is skipped: it is high until HvConnect().
- * SUPP_ACTIVE (active-low) must be low: the supp battery powers the HVC until HvConnect().
+ * SUPP_ACTIVE (active-low) should be low: the supp battery powers the HVC until HvConnect().
+ * If it is high, that sets the supp_dropout warning, not a fault, and startup carries on.
  * HV_CURRENT_ALERT high means the shunt monitor's alert is still latched from before this start
  * (the STM restarted, but the shunt monitor kept its power): the shunt reading is about 0 by now,
  * so it is reported as overcurrent, whichever limit was crossed.
  * Called once from Reset().
  *
- * Side effects: may set g_fault_flags.estop, imd_fault, overcurrent, reverse_current,
- * or supp_fault.
+ * Side effects: may set g_fault_flags.estop, imd_fault, overcurrent, or reverse_current, and
+ * g_warning_flags.supp_dropout.
  */
 static void CheckStartupFaultPins(void) {
     // TODO: IMD will get a startup handshake like MST.
@@ -821,7 +830,7 @@ static void CheckStartupFaultPins(void) {
         FSM_HvCurrentAlertCallback();
     }
     if (g_shared.pins.supp_active == GPIO_PIN_SET) {
-        g_fault_flags.supp_fault = true;
+        g_warning_flags.supp_dropout = true; // A warning, not a fault: startup carries on
     }
 }
 

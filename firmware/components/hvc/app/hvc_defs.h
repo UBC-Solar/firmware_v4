@@ -96,8 +96,6 @@
 // Ideas, not implemented yet:
 //   IGNORE_ESTOP           - don't fault when ESTOP is pressed
 //   IGNORE_IMD             - don't fault on the IMD fault input
-//   IGNORE_DCDC_FAULT      - don't fault when DCDC_ACTIVE goes high after STATE_HV_CONNECT
-//   IGNORE_SUPP_FAULT      - don't fault on SUPP_ACTIVE high at startup (debugger-powered bench)
 //   IGNORE_HV_CURRENT      - don't fault on the shunt monitor's overcurrent / reverse current alert
 //   IGNORE_DCDC_TEMP       - don't fault on DCDC over-temperature (limit is still a dummy value)
 
@@ -106,7 +104,7 @@
 // Does not change how the board behaves.
 // Each SHOW_* switch turns on one kind of message; each line starts with its tag (Ex. [FAULT]).
 // Nothing is printed in a build without DEBUG.
-// Events (states, faults, steps) print once, when they happen.
+// Events (states, faults, warnings, steps) print once, when they happen.
 // Values that keep changing only print in the reports and the dump, at most one report line or dump
 // section per pass, so the output never floods or mixes.
 // The macros and most messages are in debug_output.c; tests.c prints [TEST] and [BENCH] lines.
@@ -117,6 +115,7 @@
 #define SHOW_TESTS                      true  // [TEST]  Hardware test running, its results
 #define SHOW_STATES                     true  // [STATE] Every state change
 #define SHOW_FAULTS                     true  // [FAULT] Each fault once, with its cause and value
+#define SHOW_WARNINGS                   true  // [WARN]  Each warning once, with its cause
 #define SHOW_CHARGER                    true  // [CHRG]  Charger status frames (CHARGE_BATTERY only)
 
 // --- For debugging (off by default) ---
@@ -193,6 +192,7 @@
 
 // ==== Supplemental battery ====
 // The supp battery powers the LV side until HV_CONNECT, when the DCDC takes over.
+// If it is not in use at startup, the HVC sets the supp_dropout warning and carries on.
 // Its voltage reaches the ADC through a resistor divider (scaled back up in adc_runtime.c);
 // SUPP_LOW_LED turns on when it reads low.
 
@@ -281,6 +281,8 @@
 
 // ==== DCDC ====
 // The DCDC turns pack voltage into the LV supply once the pack is connected.
+// If it drops out after that, the LV supply swaps back to the supp battery: the HVC sets the
+// dcdc_dropout warning and keeps running.
 // Its thermistor temperature is checked in STATE_MONITORING.
 
 #define DCDC_TEMP_MAX_MC                80000

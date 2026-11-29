@@ -574,8 +574,7 @@ static bool PrintMstOverrides(void) {
 
 // --- HVC ---
 // Fakes:   FAKE_PRECHARGE_VOLTAGE
-// TODO: IGNORE_ESTOP, IGNORE_IMD, IGNORE_DCDC_FAULT, IGNORE_SUPP_FAULT, IGNORE_HV_CURRENT,
-// IGNORE_DCDC_TEMP (see hvc_defs.h).
+// TODO: IGNORE_ESTOP, IGNORE_IMD, IGNORE_HV_CURRENT, IGNORE_DCDC_TEMP (see hvc_defs.h).
 // The pin ones also need BlockHvcPinInterrupts().
 
 #if FAKE_PRECHARGE_VOLTAGE

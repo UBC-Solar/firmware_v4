@@ -27,6 +27,7 @@ static void SendHeartbeat(void);
 static void SendCommitHash(void);
 static void SendState(void);
 static void SendFaults(void);
+static void SendWarnings(void);
 static void SendShuntCurrent(void);
 static void SendLvCurrent(void);
 static void SendSuppVoltage(void);
@@ -46,7 +47,7 @@ static void SendMpptPrecharge(void);
  *
  * Heartbeat and commit hash every HVC_HEARTBEAT_INTERVAL_MS.
  * Shunt current every SHUNT_CURRENT_TX_INTERVAL_MS.
- * State, faults, and other measurements every CAN_TX_INTERVAL_MS.
+ * State, faults, warnings, and other measurements every CAN_TX_INTERVAL_MS.
  * Call from FSM_Run() every pass.
  *
  * Side effects: updates g_ticks.hvc_heartbeat, g_ticks.shunt_current_tx, and g_ticks.can_tx.
@@ -64,6 +65,7 @@ void CAN_Messages_SendAll(void) {
     if (FSM_TimerElapsed(CAN_TX_INTERVAL_MS, &g_ticks.can_tx)) {
         SendState();
         SendFaults();
+        SendWarnings();
         SendLvCurrent();
         SendSuppVoltage();
         SendDcdcTemp();
@@ -128,6 +130,8 @@ static void SendState(void) {
  * @brief Sends every fault flag (FAULT_ID), one bit per flag.
  *
  * Bits follow FaultFlags (hvc_types.h) in order, starting at data[0] bit 7.
+ * data[0] bit 0 and data[1] bit 7 are unused: they were dcdc_fault and supp_fault, which are now
+ * warnings (SendWarnings()), and the other bits were left where they were.
  * data[2] bits 1-0 are free.
  */
 static void SendFaults(void) {
@@ -142,11 +146,9 @@ static void SendFaults(void) {
                         (g_fault_flags.mst_unhealthy << 4) |
                         (g_fault_flags.overcurrent << 3) |
                         (g_fault_flags.reverse_current << 2) |
-                        (g_fault_flags.dist_fault << 1) |
-                        (g_fault_flags.dcdc_fault << 0);
+                        (g_fault_flags.dist_fault << 1);
 
-    tx_message.data[1] = (g_fault_flags.supp_fault << 7) |
-                        (g_fault_flags.watchdog_fired << 6) |
+    tx_message.data[1] = (g_fault_flags.watchdog_fired << 6) |
                         (g_fault_flags.dcdc_overtemp << 5) |
                         (g_fault_flags.tel_startup_timeout << 4) |
                         (g_fault_flags.mst_handshake_timeout << 3) |
@@ -160,6 +162,24 @@ static void SendFaults(void) {
                         (g_fault_flags.tel_heartbeat_timeout << 4) |
                         (g_fault_flags.mst_heartbeat_timeout << 3) |
                         (g_fault_flags.dist_heartbeat_timeout << 2);
+
+    CAN_QueueTxMessage(&tx_message);
+}
+
+/**
+ * @brief Sends every warning flag (WARNING_ID), one bit per flag.
+ *
+ * Bits follow WarningFlags (hvc_types.h) in order, starting at data[0] bit 7.
+ * A separate message from FAULT_ID: DIST treats any non-zero byte in FAULT_ID as a fault.
+ */
+static void SendWarnings(void) {
+    CAN_TxMessage_t tx_message = {0};
+
+    tx_message.tx_header.StdId = WARNING_ID;
+    tx_message.tx_header.DLC = 1;
+
+    tx_message.data[0] = (g_warning_flags.dcdc_dropout << 7) |
+                        (g_warning_flags.supp_dropout << 6);
 
     CAN_QueueTxMessage(&tx_message);
 }

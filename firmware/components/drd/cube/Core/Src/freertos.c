@@ -75,7 +75,7 @@ const osThreadAttr_t TasksDriveState_attributes = {
   .cb_size = sizeof(TasksDriveStateControlBlock),
   .stack_mem = &TasksDriveStateBuffer[0],
   .stack_size = sizeof(TasksDriveStateBuffer),
-  .priority = (osPriority_t) osPriorityLow,
+  .priority = (osPriority_t) osPriorityAboveNormal,
 };
 
 /* Definitions for TasksCalculateSoc */

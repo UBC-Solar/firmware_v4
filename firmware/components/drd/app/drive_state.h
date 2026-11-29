@@ -77,11 +77,14 @@ typedef struct {
 void DriveStateFsmHandler(void);
 
 /**
- * @brief Handles drive state changes triggered by external interrupts.
- *
- * @param toggle Interrupt toggle value.
+ * @brief Requests a move to the next drive state (ISR-safe, sets a flag only).
  */
-void DriveStateInterruptHandler(uint16_t toggle);
+void DriveStateRequestNextState(void);
+
+/**
+ * @brief Requests a move to the previous drive state (ISR-safe, sets a flag only).
+ */
+void DriveStateRequestPrevState(void);
 
 /**
  * @brief Handles incoming CAN messages related to vehicle velocity.

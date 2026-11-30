@@ -23,7 +23,7 @@ static void TryTransmitFromQueue(void);
 static void ReceiveFromFifo(uint32_t fifo);
 
 /**
- * @brief Driver state: the peripheral handle and the TX ring buffer.
+ * @brief Driver state: the peripheral handle, the TX ring buffer, and the dropped-frame count.
  *
  * The queue is empty when push and pop indexes are equal, so it holds at most
  * CAN_TX_QUEUE_CAPACITY - 1 frames.
@@ -33,6 +33,7 @@ typedef struct {
     volatile CAN_TxMessage_t tx_queue[CAN_TX_QUEUE_CAPACITY];
     volatile uint32_t tx_queue_push_index;
     volatile uint32_t tx_queue_pop_index;
+    uint32_t tx_dropped_count; // Frames dropped because the queue was full (main loop only)
 } CAN_Driver_t;
 
 static CAN_Driver_t can_driver;
@@ -123,7 +124,11 @@ void CAN_Init(CAN_HandleTypeDef *handle) {
  *
  * Non-blocking: the frame is copied into the queue before this returns, and sent from a TX
  * interrupt if no mailbox is free now.
- * A full queue calls Error_Handler().
+ * A full queue drops this frame and counts it (CAN_GetTxDroppedCount()), so a stalled bus (no
+ * ACKs, bus-off) can't stop the main loop. Every DIST message is periodic, so the next send of a
+ * dropped message replaces it.
+ *
+ * Side effects: may increase the dropped-frame count.
  *
  * @param message Frame to queue.
  */
@@ -135,7 +140,9 @@ void CAN_QueueTxMessage(const CAN_TxMessage_t *message) {
 
     next_push_index = (can_driver.tx_queue_push_index + 1U) % CAN_TX_QUEUE_CAPACITY;
     if (next_push_index == can_driver.tx_queue_pop_index) {
-        Error_Handler(); // Queue full
+        can_driver.tx_dropped_count++; // Queue full: drop this frame
+        HAL_NVIC_EnableIRQ(USB_HP_CAN1_TX_IRQn);
+        return;
     }
 
     memcpy((void*)&can_driver.tx_queue[can_driver.tx_queue_push_index], message,
@@ -145,6 +152,18 @@ void CAN_QueueTxMessage(const CAN_TxMessage_t *message) {
     TryTransmitFromQueue();
 
     HAL_NVIC_EnableIRQ(USB_HP_CAN1_TX_IRQn);
+}
+
+/**
+ * @brief Gives the number of frames dropped because the TX queue was full, since CAN_Init().
+ *
+ * Non-zero means the bus stopped taking frames for a while: no other board acknowledging them, or
+ * the CAN peripheral in bus-off (it recovers by itself, AutoBusOff in cube can.c).
+ *
+ * @return Frames dropped so far.
+ */
+uint32_t CAN_GetTxDroppedCount(void) {
+    return can_driver.tx_dropped_count;
 }
 
 /**

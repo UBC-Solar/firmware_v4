@@ -30,6 +30,9 @@
 // Common
 #include "git_version.h" // GIT_VERSION_HASH, GIT_VERSION_DIRTY
 
+// Drivers
+#include "can_driver.h" // CAN_GetTxDroppedCount()
+
 // DIST app
 #include "dist_defs.h"
 #include "fsm.h"
@@ -137,6 +140,7 @@ static void PrintNewFaults(void) {
 /**
  * @brief Prints the currents ([MEAS]) and input pin levels ([PINS]) every REPORT_INTERVAL_MS.
  *
+ * Also prints the CAN TX frames dropped so far, once any have been ([MEAS]).
  * Uses the latest g_shared.adc (read every CURRENTS_TX_INTERVAL_MS, so up to that old) and this
  * pass's g_shared.pins.
  * Pin levels are printed as read: ESTOP and the eFuse FAULT pins are active-low (0 = asserted).
@@ -153,6 +157,11 @@ static void PrintReports(void) {
                (long)(g_shared.adc.spare_mux_A * 1000.0f),
                (long)(g_shared.adc.spare_A * 1000.0f),
                (long)(g_shared.adc.tel_A * 1000.0f));
+
+    if (CAN_GetTxDroppedCount() > 0U) {
+        PRINT_MEAS("CAN TX frames dropped (queue full): %lu",
+                   (unsigned long)CAN_GetTxDroppedCount());
+    }
 
     PRINT_PINS("ESTOP=%d MUX_STATUS=%d DRD_FUSE=%d MDI_FUSE=%d SPARE_FUSE=%d SPARE_CTRL_FUSE=%d",
                (int)g_shared.pins.estop,

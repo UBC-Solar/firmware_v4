@@ -46,6 +46,7 @@ void CAN_Init(CAN_HandleTypeDef *handle);
 
 // TX
 void CAN_QueueTxMessage(const CAN_TxMessage_t *message);
+uint32_t CAN_GetTxDroppedCount(void);
 
 // Called from HAL callbacks (CAN_ErrorCallback() from HAL_CAN_ErrorCallback() in cube
 // stm32f1xx_it.c)

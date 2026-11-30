@@ -4,7 +4,7 @@
 ## Monday Link
 <!-- Copy related Monday issue here -->
 
-## Effected Components
+## Affected Components
 <!-- Check which components are affected -->
 - [ ] MDI
 - [ ] TEL
@@ -26,7 +26,7 @@
 
 ## Sanity check
 <!-- Check box if all steps complete (check even if not applicable) -->
-- [ ]CAN ID table updated
+- [ ] CAN ID table updated
 - [ ] IOC updated and commited
 - [ ] gitignore updated and commited
 - [ ] Steps confirmed

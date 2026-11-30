@@ -19,7 +19,8 @@
 /**
  * @brief Every state of the DIST FSM.
  *
- * Listed in startup order: STATE_STARTUP runs first and STATE_NORMAL is the normal running state.
+ * Listed in startup order: STATE_STARTUP runs first (STATE_FAULT after a watchdog reset) and
+ * STATE_NORMAL is the normal running state.
  * Any state can go to STATE_FAULT, which has no exit.
  */
 typedef enum {
@@ -47,6 +48,7 @@ typedef struct {
     bool mdi_fuse;        // MDI eFuse tripped
     bool spare_fuse;      // SPARE eFuse tripped
     bool spare_ctrl_fuse; // SPARE_CTRL eFuse tripped
+    bool watchdog_fired;  // Last reset was the watchdog (a pass took over 1 s)
 } FaultFlags;
 
 /**

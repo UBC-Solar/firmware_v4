@@ -21,6 +21,7 @@
 #include "adc.h"
 #include "can.h"
 #include "i2c.h"
+#include "iwdg.h"
 #include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
@@ -85,7 +86,7 @@ int main(void)
   SystemClock_Config();
 
   /* USER CODE BEGIN SysInit */
-
+  __HAL_DBGMCU_FREEZE_IWDG(); // The watchdog stops while the debugger halts the CPU
   /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */
@@ -93,6 +94,7 @@ int main(void)
   MX_ADC1_Init();
   MX_I2C1_Init();
   MX_CAN_Init();
+  MX_IWDG_Init();
   /* USER CODE BEGIN 2 */
 
   DIST_Init(&hadc1, &hi2c1, &hcan);
@@ -106,6 +108,8 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+
+    HAL_IWDG_Refresh(&hiwdg); // Every pass: a pass that hangs for 1 s resets the DIST
 
     DIST_Main();
   }

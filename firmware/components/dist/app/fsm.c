@@ -61,11 +61,23 @@ Ticks               g_ticks;
 /**
  * @brief Sets the starting FSM state. Call once from DIST_Init().
  *
- * Side effects: writes g_state and g_ticks.state_entry.
+ * If the last reset was caused by the watchdog, starts in STATE_FAULT with watchdog_fired set, so
+ * every eFuse stays off and the DIST fault message tells the HVC (as the HVC does itself).
+ * Otherwise starts in STATE_STARTUP.
+ *
+ * Side effects: writes g_state and g_ticks.state_entry; may set g_fault_flags.watchdog_fired;
+ * clears the reset-cause flags.
  */
 void FSM_Init(void) {
     g_ticks.state_entry = HAL_GetTick();
-    g_state = STATE_STARTUP;
+
+    if (RCC->CSR & RCC_CSR_IWDGRSTF) {
+        __HAL_RCC_CLEAR_RESET_FLAGS();
+        g_fault_flags.watchdog_fired = true;
+        g_state = STATE_FAULT;
+    } else {
+        g_state = STATE_STARTUP;
+    }
 }
 
 /**

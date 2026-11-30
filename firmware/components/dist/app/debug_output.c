@@ -117,6 +117,7 @@ static void PrintNewFaults(void) {
         "MDI eFuse tripped",
         "SPARE eFuse tripped",
         "SPARE_CTRL eFuse tripped",
+        "Watchdog reset (a pass took over 1 s)",
     };
     _Static_assert(sizeof(fault_names) / sizeof(fault_names[0]) == sizeof(FaultFlags),
                    "fault_names must list every FaultFlags field, in order");

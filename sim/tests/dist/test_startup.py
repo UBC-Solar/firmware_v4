@@ -52,6 +52,22 @@ def test_lv_powerup_request_without_bit_0_is_ignored(board: Board):
     assert all_efuses_off(board)
 
 
+def test_lv_powerup_request_with_no_data_is_ignored(board: Board):
+    idle_inputs(board)
+    wait_for_main_loop(board)
+    board.can.send(LV_POWERUP_REQUEST_ID, b"")
+    board.wait(ms=500)
+    assert all_efuses_off(board)
+
+
+def test_lv_powerup_request_reads_only_byte_0(board: Board):
+    idle_inputs(board)
+    wait_for_main_loop(board)
+    board.can.send(LV_POWERUP_REQUEST_ID, bytes([0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]))
+    board.gpio.wait_for(*CTRL_PINS["drd"], high=True, within_ms=50)
+    assert all_efuses_on(board)
+
+
 def test_lv_powerup_ack_sent_as_the_efuses_turn_on(board: Board):
     idle_inputs(board)
     wait_for_main_loop(board)

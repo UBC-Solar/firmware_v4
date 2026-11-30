@@ -54,6 +54,22 @@ def test_hvc_fault_message_of_zeros_is_ignored(board: Board):
     assert all_efuses_on(board)
 
 
+def test_hvc_fault_message_with_no_data_is_ignored(board: Board):
+    power_up(board)
+    board.wait(ms=500)
+    board.can.send(HVC_FAULT_ID, b"")
+    board.wait(ms=500)
+    assert all_efuses_on(board)
+
+
+def test_hvc_fault_in_the_last_byte_faults(board: Board):
+    power_up(board)
+    board.wait(ms=500)
+    board.can.send(HVC_FAULT_ID, bytes([0, 0, 0, 0, 0, 0, 0, 0x01]))
+    wait_for_efuses_off(board)
+    assert all_efuses_off(board)
+
+
 def test_hvc_fault_before_power_up_keeps_every_efuse_off(board: Board):
     idle_inputs(board)
     wait_for_main_loop(board)

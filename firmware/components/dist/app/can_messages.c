@@ -268,21 +268,31 @@ const uint16_t CAN_RX_IDS[] = {
  * @brief Acts on a received CAN message based on its ID.
  *
  * Called by the CAN driver from the RX FIFO interrupt, after the frame has been read from hardware.
+ * Only reads the data bytes the frame actually carries (its length), so a short frame can't be
+ * read from leftover bytes.
  *
  * Side effects: may set g_shared.lv_powerup_received or g_fault_flags.hvc_fault.
  *
  * @param rx_message The received message.
  */
 void CAN_Messages_HandleRx(const CAN_RxMessage_t *rx_message) {
+    uint32_t length = rx_message->rx_header.DLC;
+
     // HAL only fills StdId for standard frames; the DIST receives no extended frames
     if (rx_message->rx_header.IDE != CAN_ID_STD) {
         return;
     }
 
+    // The DLC field is 4 bits (0-15), but a classic CAN frame never has more than 8 data bytes:
+    // 9-15 still mean 8
+    if (length > CAN_MAX_DATAFRAME_BYTES) {
+        length = CAN_MAX_DATAFRAME_BYTES;
+    }
+
     switch (rx_message->rx_header.StdId) {
         case HVC_FAULT_ID:
             // Any non-zero byte means the HVC has a fault
-            for (uint32_t i = 0U; i < rx_message->rx_header.DLC; i++) {
+            for (uint32_t i = 0U; i < length; i++) {
                 if (rx_message->data[i] != 0U) {
                     g_fault_flags.hvc_fault = true;
                     break;
@@ -291,8 +301,9 @@ void CAN_Messages_HandleRx(const CAN_RxMessage_t *rx_message) {
             break;
 
         case LV_POWERUP_REQUEST_ID:
-            // Bit 0 set: the HVC asks the DIST to power the LV boards
-            if (rx_message->data[0] & 0x01U) {
+            // Bit 0 set: the HVC asks the DIST to power the LV boards. A frame with no data asks
+            // nothing.
+            if ((length >= 1U) && (rx_message->data[0] & 0x01U)) {
                 g_shared.lv_powerup_received = true;
             }
             break;

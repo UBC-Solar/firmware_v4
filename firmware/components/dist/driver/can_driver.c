@@ -204,7 +204,7 @@ void CAN_ErrorCallback(void) {
  * @param fifo CAN_RX_FIFO0 or CAN_RX_FIFO1.
  */
 static void ReceiveFromFifo(uint32_t fifo) {
-    CAN_RxMessage_t rx_message;
+    CAN_RxMessage_t rx_message = {0}; // Bytes past the frame's length read as 0, not stack leftovers
 
     if (HAL_CAN_GetRxMessage(can_driver.can_handle, fifo, &rx_message.rx_header,
                              rx_message.data) != HAL_OK) {

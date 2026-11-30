@@ -1,6 +1,6 @@
 from api import Board
 
-HEARTBEAT_ID = 0x3A0  # driver/can_driver.h, every 500 ms (app/fsm.c)
+HEARTBEAT_ID = 0x3A0  # app/can_messages.h, every 500 ms (HEARTBEAT_INTERVAL_MS, app/dist_defs.h)
 
 
 def test_boots_without_fault(board: Board):

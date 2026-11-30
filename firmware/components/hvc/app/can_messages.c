@@ -37,6 +37,9 @@ static void SendDcdcTemp(void);
 static void SendMotorPrecharge(void);
 static void SendMpptPrecharge(void);
 
+// RX helpers
+static bool AnyDataByteSet(const CAN_RxMessage_t *rx_message);
+
 // ==== TX messages ====
 // Every message the HVC sends.
 // FSM_Run() calls CAN_Messages_SendAll() every pass, which sends the periodic ones when their
@@ -419,7 +422,10 @@ void CAN_Messages_HandleRx(const CAN_RxMessage_t *rx_message) {
             g_shared.dist_heartbeat_received = true;
             break;
         case DIST_FAULT_ID:
-            g_fault_flags.dist_fault = true;
+            // One bit per DIST fault cause (DBC DISTFault); all zero while the DIST is healthy
+            if (AnyDataByteSet(rx_message)) {
+                g_fault_flags.dist_fault = true;
+            }
             break;
         case LV_POWERUP_ACK_ID:
             g_shared.lv_powerup_received = true;
@@ -440,4 +446,28 @@ void CAN_Messages_HandleRx(const CAN_RxMessage_t *rx_message) {
         default:
             break;
     }
+}
+
+/**
+ * @brief Checks whether any of a received frame's data bytes is non-zero.
+ *
+ * Only reads the bytes the frame carries: the DLC field is 4 bits (0-15), but a classic CAN frame
+ * never has more than CAN_MAX_DATAFRAME_BYTES, so 9-15 still mean 8.
+ *
+ * @param rx_message The received message.
+ * @return true if at least one data byte is non-zero.
+ */
+static bool AnyDataByteSet(const CAN_RxMessage_t *rx_message) {
+    uint32_t length = rx_message->rx_header.DLC;
+
+    if (length > CAN_MAX_DATAFRAME_BYTES) {
+        length = CAN_MAX_DATAFRAME_BYTES;
+    }
+
+    for (uint32_t i = 0U; i < length; i++) {
+        if (rx_message->data[i] != 0U) {
+            return true;
+        }
+    }
+    return false;
 }

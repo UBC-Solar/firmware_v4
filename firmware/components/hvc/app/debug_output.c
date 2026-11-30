@@ -282,7 +282,7 @@ static void PrintFaultLines(bool in_dump) {
                      (long)SHUNT_GetShuntCurrent_mA(), SHUNT_OVERCURRENT_A);
     PRINT_FAULT_LINE(reverse_current, "shunt %ld mA, limit -%u A",
                      (long)SHUNT_GetShuntCurrent_mA(), SHUNT_REVERSE_CURRENT_A);
-    PRINT_FAULT_LINE(dist_fault, "DIST sent a fault message");
+    PRINT_FAULT_LINE(dist_fault, "DIST sent a non-zero fault message");
     PRINT_FAULT_LINE(dcdc_fault, "DCDC_ACTIVE went high (DCDC stopped supplying LV)");
     PRINT_FAULT_LINE(supp_fault, "SUPP_ACTIVE high at startup (supp battery not in use)");
     PRINT_FAULT_LINE(watchdog_fired, "watchdog reset: a pass took too long");

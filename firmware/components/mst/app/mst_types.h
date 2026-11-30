@@ -102,9 +102,10 @@ typedef struct
     // Notice: Static hardware mappings for module bindings (volt_mappings & temp_mappings)
     // have been historically kept here. If memory becomes an issue, consider migrating 
     // them to a globally defined `const` array to save RAM.
+    // volt_mappings also drives balancing: a module is discharged on the cell input its
+    // voltage is read from (balancing.c).
     int volt_mappings[SLAVE_NUM_VOLT_REG][SLAVE_NUM_MODULES_PER_VOLT_REG];
     int temp_mappings[SLAVE_NUM_TEMP_REG][SLAVE_NUM_VAL_PER_TEMP_REG][SLAVE_NUM_MODULES_PER_TEMP_VAL];
-    int bal_mappings[SLAVE_NUM_BAL_REG][SLAVE_NUM_VAL_PER_BAL_REG];
 
     uint8_t config_regs[SLAVE_NUM_CONFIG_REG][SLAVE_REG_SIZE_BYTES];
 } slave_t;

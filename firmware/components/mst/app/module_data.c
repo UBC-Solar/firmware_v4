@@ -36,6 +36,35 @@ thermistor_mapping_t thermistor_temp_lut[THERMISTOR_LUT_TABLE_SIZE] = {
     { 200000, 0, 63.67  }
 };
 
+/**
+ * Module measured on each cell input of one slaveboard, as an offset within that slaveboard
+ * (0 to SLAVE_NUM_MODULES_PER_DEVICE - 1). -1 means the input is not connected.
+ * Rows are the cell voltage register groups: group A holds C1-C3, B holds C4-C6, ... F holds
+ * C16-C18. Module_Init() adds each slave's first module index to build its volt_mappings, and
+ * balancing.c discharges each module on the same input.
+ */
+static const int slave_cell_modules[SLAVE_NUM_VOLT_REG][SLAVE_NUM_MODULES_PER_VOLT_REG] = {
+#if (SLAVEBOARD_REV == 1)
+    // Rev 2.0: modules on C1-C16
+    { 0,  1,  2},   // Group A (C1,  C2,  C3)
+    { 3,  4,  5},   // Group B (C4,  C5,  C6)
+    { 6,  7,  8},   // Group C (C7,  C8,  C9)
+    { 9, 10, 11},   // Group D (C10, C11, C12)
+    {12, 13, 14},   // Group E (C13, C14, C15)
+    {15, -1, -1}    // Group F (C16, C17, C18)
+#elif (SLAVEBOARD_REV == 2)
+    // Rev 2.1: C12 and C18 are not connected, so modules are on C1-C11 and C13-C17
+    { 0,  1,  2},   // Group A (C1,  C2,  C3)
+    { 3,  4,  5},   // Group B (C4,  C5,  C6)
+    { 6,  7,  8},   // Group C (C7,  C8,  C9)
+    { 9, 10, -1},   // Group D (C10, C11, C12)
+    {11, 12, 13},   // Group E (C13, C14, C15)
+    {14, 15, -1}    // Group F (C16, C17, C18)
+#else
+#error "No cell-input mapping for this SLAVEBOARD_REV: add one to slave_cell_modules"
+#endif // SLAVEBOARD_REV
+};
+
 void Module_Init(
 	SPI_HandleTypeDef *SPI_handle,
 	slave_t slaves[SLAVE_NUM_DEVICES]) {
@@ -61,21 +90,7 @@ void Module_Init(
                 0x00
             }
         },
-        // 2 bytes per module value, so each register group (6 bytes total) holds data of 3 modules.
-        .volt_mappings = {
-            // Cell Voltage Register Group A (C1, C2, C3)
-            { 0,  1,  2}, 
-            // Cell Voltage Register Group B (C4, C5, C6)
-            { 3,  4,  5}, 
-            // Cell Voltage Register Group C (...)
-            { 6,  7,  8}, 
-            // Cell Voltage Register Group D
-            { 9, 10, -1}, 
-            // Cell Voltage Register Group E
-            {11, 12, 13}, 
-            // Cell Voltage Register Group F
-            {14, 15, -1}
-        },
+        // volt_mappings: filled in from slave_cell_modules below
         // 2 bytes per value, each value can hold data for one of 4 modules at any point.
         // So each register group holds data for 12 modules.
         // Multiplexer documentation: https://www.ti.com/lit/ds/symlink/sn74lv4052a.pdf
@@ -86,14 +101,6 @@ void Module_Init(
             { { 4,  5,  6,  7}, { 8,  9, 10, 11}, {-1, -1, -1, -1} },
             // Auxiliary Register Group C (...)
             { {12, 13, 14, 15}, {-1, -1, -1, -1}, {-1, -1, -1, -1} }
-        },
-        // 4 bits per value, each value holds data for 4 continuous modules at once (e.g. value == 0 --> data for modules 0 to 3)
-        // so each register group holds data for 12 modules
-        .bal_mappings = {
-            // Configuration Register group A
-            { -1, -1, -1, -1, -1, -1, -1, -1,  0,  4,  8, -1 },
-            // Configuration Register Group B
-            { -1, 12, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
         }
     };
 
@@ -117,21 +124,7 @@ void Module_Init(
             0x00,
             0x00
         }},
-        // 2 bytes per module value, so each register group (6 bytes total) holds data of 3 modules.
-       .volt_mappings = {
-            // Cell Voltage Register Group A
-            {16, 17, 18}, 
-            // Cell Voltage Register Group B
-            {19, 20, 21}, 
-            // Cell Voltage Register Group C
-            {22, 23, 24}, 
-            // Cell Voltage Register Group D
-            {25, 26, -1}, 
-            // Cell Voltage Register Group E
-            {27, 28, 29},
-            // Cell Voltage Register Group F,
-            {30, 31, -1}
-        },
+        // volt_mappings: filled in from slave_cell_modules below
         // 2 bytes per GPIO reading, so there are 3 readings per register.
         // Each reading can hold data for one of 4 modules at any point (because of the multiplexer on slaveboard). 
         // So each register group holds data for 3 * 4 = 12 modules.
@@ -143,17 +136,20 @@ void Module_Init(
             { {20, 21, 22, 23}, {24, 25, 26, 27}, {-1, -1, -1, -1} },
             // Auxiliary Register Group C
             { {28, 29, 30, 31}, {-1, -1, -1, -1}, {-1, -1, -1, -1} }
-        },
-        // 4 bits per value, each value holds data for 4 continuous modules at once (e.g. value == 0 --> data for modules 0 to 3)
-        // so each register group holds data for 12 modules
-        .bal_mappings = {
-            // Configuration Register group A
-            { -1, -1, -1, -1, -1, -1, -1, -1, 16, 20, 24, -1 },
-            // Configuration Register Group B
-            { -1, 28, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 }
         }
     };
     #endif // SLAVE_NUM_DEVICES > 1
+
+    // Same wiring on every slaveboard: slave n's modules start at n * SLAVE_NUM_MODULES_PER_DEVICE
+    for (int slave_idx = 0; slave_idx < SLAVE_NUM_DEVICES; slave_idx++) {
+        for (int reg_idx = 0; reg_idx < SLAVE_NUM_VOLT_REG; reg_idx++) {
+            for (int offset = 0; offset < SLAVE_NUM_MODULES_PER_VOLT_REG; offset++) {
+                int module = slave_cell_modules[reg_idx][offset];
+                slaves[slave_idx].volt_mappings[reg_idx][offset] =
+                    (module < 0) ? -1 : (slave_idx * (int)SLAVE_NUM_MODULES_PER_DEVICE) + module;
+            }
+        }
+    }
 
     // TODO: measure V_ref2 here instead of hard-coding 3V
     for (int i = 0; i < THERMISTOR_LUT_TABLE_SIZE; i++) {

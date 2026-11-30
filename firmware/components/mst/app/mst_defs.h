@@ -38,7 +38,7 @@
 // Slaveboard temperature circuitry was damaged during testing and can
 // report incorrect temperatures. If true, ignore all temperature warnings
 // and faults.
-#define IGNORE_TEMPEREATURE_VALUES true
+#define IGNORE_TEMPEREATURE_VALUES false
 
 
 /*==============================================================================
@@ -55,10 +55,16 @@
 // Number of ADBMS1818 ICs daisy-chained on the isoSPI bus.
 #define SLAVE_NUM_DEVICES 2U
 
+// Number of modules each slaveboard (one ADBMS1818) measures. Slave n holds modules
+// n * SLAVE_NUM_MODULES_PER_DEVICE onwards.
+#define SLAVE_NUM_MODULES_PER_DEVICE 16U
+
 // Slaveboard hardware revision, starting from 1.
-// e.g. a value of 1 corresponds to slavebord rev 2.0. 
+// e.g. a value of 1 corresponds to slavebord rev 2.0.
 // a value of 2 corresponds to slaveboard rev 2.1
 // a value of 3 for rev 2.2, and so on...
+// Selects which cell inputs the modules are wired to (module_data.c) and the
+// scrutineering polarity.
 #define SLAVEBOARD_REV 2
 
 
@@ -139,10 +145,10 @@
 #define SLAVE_NUM_VAL_PER_TEMP_REG 3
 #define SLAVE_NUM_MODULES_PER_TEMP_VAL 4
 
-// Balancing (DCC) registers: 2 groups x 12 nibbles x 4 modules per nibble.
-#define SLAVE_NUM_BAL_REG 2
-#define SLAVE_NUM_VAL_PER_BAL_REG 12
-#define SLAVE_NUM_MODULES_PER_BAL_VAL 4
+// Balancing: cell input k (C1-C18) is discharged through S_k, set by bit DCCk of the
+// configuration registers (see SetDischargeBit_() in balancing.c). So a module is
+// balanced on the same cell input its voltage is read from (volt_mappings).
+#define SLAVE_NUM_CELL_INPUTS (SLAVE_NUM_VOLT_REG * SLAVE_NUM_MODULES_PER_VOLT_REG)
 
 // Safety timeout threshold for all blocking slave operations.
 #define SLAVE_TIMEOUT_MS 100U // ms

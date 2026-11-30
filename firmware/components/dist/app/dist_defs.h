@@ -57,7 +57,7 @@
 #define LV_POWERUP_ACK_INTERVAL_MS      500U  // LV power-up acknowledge, sent in every state
 #define CURRENTS_TX_INTERVAL_MS         1000U // eFuse currents and TEL current
 #define BRANCH_NUMBER_INTERVAL_MS       1000U // Firmware branch number and commit hash
-#define FAULT_TX_INTERVAL_MS            200U  // DIST fault message, only sent in STATE_FAULT
+#define FAULT_TX_INTERVAL_MS            200U  // DIST fault message, every state (zero until FAULT)
 
 // Firmware branch number sent in the BRANCH_NUMBER_ID message
 #define DIST_BRANCH_NUMBER              1U

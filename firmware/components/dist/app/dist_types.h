@@ -67,6 +67,11 @@ typedef struct {
     // Read by the main loop.
     ADC_Values    adc;                     // Latest currents, in A (CAN_Messages_SendAll())
     PinLevels     pins;                    // This pass's polled input pin levels (DIST_Main())
+
+    // Fault causes, latched on entering STATE_FAULT (LatchFaultCauses(), fsm.c).
+    // The DIST fault message sends these, not the live g_fault_flags.
+    FaultFlags    fault_causes;            // g_fault_flags as it was on entering STATE_FAULT
+    bool          fault_causes_latched;    // true once fault_causes is set
 } SharedData;
 
 /**
@@ -85,6 +90,6 @@ typedef struct {
     uint32_t lv_powerup_ack; // LV power-up acknowledge transmit
     uint32_t currents_tx;    // Currents transmit
     uint32_t branch_number;  // Branch number and commit hash transmit
-    uint32_t fault_tx;       // Fault message transmit (STATE_FAULT only)
+    uint32_t fault_tx;       // Fault message transmit
     uint32_t report;         // Debug output reports ([MEAS], [PINS])
 } Ticks;

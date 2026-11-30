@@ -121,19 +121,54 @@ def test_estop_is_ignored_while_ignore_estop_is_on(board: Board):
 
 # --- FAULT state ---
 
-def test_no_fault_message_before_a_fault(board: Board):
+# DIST fault message bits, sunlink DBC DISTFault (LSB first)
+FAULT_BITS = {"drd": 0x01, "mdi": 0x02, "spare": 0x04, "spare_ctrl": 0x08, "estop": 0x10,
+              "hvc": 0x20}
+
+
+def fault_bytes_after(board: Board, after_ms: float) -> set[bytes]:
+    return {f.data for f in board.can.sent(FAULT_ID) if f.time_ms >= after_ms}
+
+
+def test_fault_message_all_zero_every_200ms_before_a_fault(board: Board):
     power_up(board)
-    board.wait(ms=1000)
-    assert board.can.sent(FAULT_ID) == []
+    board.wait(ms=1500)
+    frames = board.can.sent(FAULT_ID)
+    assert {f.data for f in frames} == {bytes([0x00])}, frames
+    gaps = gaps_ms([f.time_ms for f in frames])
+    assert len(gaps) >= 6 and all(195 <= g <= 205 for g in gaps), gaps
 
 
 def test_fault_message_sent_every_200ms_in_fault(board: Board):
-    enter_fault(board)
+    off_at = enter_fault(board)
     board.wait(ms=1100)
-    frames = board.can.sent(FAULT_ID)
-    assert all(f.data == bytes([0x01]) for f in frames), frames
-    gaps = gaps_ms([f.time_ms for f in frames])
-    assert len(gaps) >= 4 and all(195 <= g <= 205 for g in gaps), gaps
+    gaps = gaps_ms(frame_times(board, FAULT_ID))
+    assert all(195 <= g <= 205 for g in gaps), gaps  # Same rhythm before and after the fault
+    assert fault_bytes_after(board, off_at) == {bytes([FAULT_BITS["drd"]])}
+
+
+@pytest.mark.parametrize("fuse", MONITORED_FUSES)
+def test_fault_message_names_the_efuse(board: Board, fuse: str):
+    off_at = enter_fault(board, fuse)
+    board.wait(ms=500)
+    assert fault_bytes_after(board, off_at) == {bytes([FAULT_BITS[fuse]])}
+
+
+def test_fault_message_names_the_hvc_fault(board: Board):
+    power_up(board)
+    board.wait(ms=300)
+    board.can.send(HVC_FAULT_ID, bytes([0x01]))
+    off_at = wait_for_efuses_off(board)
+    board.wait(ms=500)
+    assert fault_bytes_after(board, off_at) == {bytes([FAULT_BITS["hvc"]])}
+
+
+def test_fault_message_keeps_the_causes_from_entering_fault(board: Board):
+    # The HVC faults because the DIST did and says so: that must not show up as a cause
+    off_at = enter_fault(board, "mdi")
+    board.can.send(HVC_FAULT_ID, bytes([0x02]))
+    board.wait(ms=1000)
+    assert fault_bytes_after(board, off_at) == {bytes([FAULT_BITS["mdi"]])}
 
 
 def test_debug_led_blinks_every_200ms_in_fault(board: Board):

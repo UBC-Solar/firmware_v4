@@ -49,7 +49,7 @@ static uint16_t AmpsToMilliampsU16(float current_A);
  * LV power-up acknowledge every LV_POWERUP_ACK_INTERVAL_MS, in every state.
  * Currents every CURRENTS_TX_INTERVAL_MS, read from the ADC into g_shared.adc just before.
  * Branch number and commit hash every BRANCH_NUMBER_INTERVAL_MS.
- * Fault every FAULT_TX_INTERVAL_MS, only in STATE_FAULT.
+ * Fault every FAULT_TX_INTERVAL_MS, in every state (all zero until STATE_FAULT).
  * Call from FSM_Run() every pass.
  *
  * Side effects: updates the periodic-task timers in g_ticks; updates g_shared.adc.
@@ -80,8 +80,9 @@ void CAN_Messages_SendAll(void) {
         SendCommitHash();
     }
 
-    // The HVC faults on any FAULT_ID message, whatever its data, so only send it in STATE_FAULT
-    if ((g_state == STATE_FAULT) && FSM_TimerElapsed(FAULT_TX_INTERVAL_MS, &g_ticks.fault_tx)) {
+    // In every state, as the DBC's DISTFault says. Needs an HVC that only faults on a non-zero
+    // FAULT_ID message: an HVC that faults on any FAULT_ID frame faults as soon as the DIST boots.
+    if (FSM_TimerElapsed(FAULT_TX_INTERVAL_MS, &g_ticks.fault_tx)) {
         SendFault();
     }
 }
@@ -124,15 +125,29 @@ static void SendHeartbeat(void) {
 }
 
 /**
- * @brief Sends the DIST fault message (FAULT_ID), data[0] = 0x01.
+ * @brief Sends the DIST fault message (FAULT_ID): one bit per fault cause.
+ *
+ * Layout from the sunlink DBC (DISTFault), LSB first:
+ *   bit 0 DRD eFuse, 1 MDI eFuse, 2 SPARE eFuse, 3 SPARE_CTRL eFuse, 4 ESTOP, 5 HVC fault.
+ *   Bits 6-7 are free.
+ * All zero until STATE_FAULT; then the causes latched on entering it (g_shared.fault_causes), so
+ * later flags, such as the HVC faulting because the DIST did, don't show up as causes.
  */
 static void SendFault(void) {
+    const FaultFlags *causes = &g_shared.fault_causes;
     CAN_TxMessage_t tx_message = {0};
 
     tx_message.tx_header.StdId = FAULT_ID;
     tx_message.tx_header.DLC = 1;
 
-    tx_message.data[0] = 0x01U;
+    if (g_shared.fault_causes_latched) {
+        tx_message.data[0] = (causes->drd_fuse << 0) |
+                             (causes->mdi_fuse << 1) |
+                             (causes->spare_fuse << 2) |
+                             (causes->spare_ctrl_fuse << 3) |
+                             (causes->estop << 4) |
+                             (causes->hvc_fault << 5);
+    }
 
     CAN_QueueTxMessage(&tx_message);
 }

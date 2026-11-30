@@ -42,6 +42,7 @@ static void Fault(void);
 // Fault checks
 static void CheckEstop(void);
 static void ArmEfuseFaults(void);
+static void LatchFaultCauses(void);
 
 // ==== Global variables ====
 // The one variable of each DIST-wide type (types in dist_types.h).
@@ -72,8 +73,8 @@ void FSM_Init(void) {
  * @brief Runs one pass of the FSM. Call from DIST_Main() every pass.
  *
  * In order: prints the debug output (DEBUG_Output_Run(), debug_output.c), checks ESTOP, switches to
- * STATE_FAULT if any fault flag is set, sends periodic CAN messages, then runs the current state's
- * function.
+ * STATE_FAULT if any fault flag is set, latches the fault's causes on its first pass in
+ * STATE_FAULT, sends periodic CAN messages, then runs the current state's function.
  *
  * A fault reaches STATE_FAULT one of two ways.
  * A state that finds a fault sets its flag and goes to STATE_FAULT itself, in the same pass.
@@ -89,6 +90,10 @@ void FSM_Run(void) {
 
     if (FSM_AnyFaultActive()) {
         g_state = STATE_FAULT;
+    }
+
+    if (g_state == STATE_FAULT) {
+        LatchFaultCauses(); // Before CAN_Messages_SendAll(), so every fault message carries them
     }
 
     CAN_Messages_SendAll();
@@ -192,7 +197,8 @@ static void Normal(void) {
 /**
  * @brief Safe state. Turns every eFuse off and blinks DEBUG_LED and the panel fault LED.
  *
- * The DIST fault CAN message is sent from CAN_Messages_SendAll() while in this state.
+ * The DIST fault CAN message (CAN_Messages_SendAll()) carries the causes FSM_Run() latched on the
+ * first pass here (LatchFaultCauses()).
  * Has no exit; the DIST stays here until it is reset.
  */
 static void Fault(void) {
@@ -324,6 +330,27 @@ static void CheckEstop(void) {
     if (!IGNORE_ESTOP && (g_shared.pins.estop == GPIO_PIN_RESET)) {
         g_fault_flags.estop = true;
     }
+}
+
+/**
+ * @brief Saves the fault flags as the fault's causes, and disarms the eFuse FAULT check, once.
+ *
+ * Called by FSM_Run() every pass in STATE_FAULT; only the first call does anything.
+ * The DIST fault message sends these causes, not the live flags, so faults that only follow from
+ * the DIST faulting don't look like causes: the HVC's fault message sent because the DIST faulted,
+ * and eFuse FAULT pins falling as Fault() turns the eFuses off (hence the disarm, first).
+ *
+ * Side effects: clears g_shared.efuse_irq_armed; sets g_shared.fault_causes and
+ * g_shared.fault_causes_latched.
+ */
+static void LatchFaultCauses(void) {
+    if (g_shared.fault_causes_latched) {
+        return;
+    }
+
+    g_shared.efuse_irq_armed = false;
+    g_shared.fault_causes = g_fault_flags;
+    g_shared.fault_causes_latched = true;
 }
 
 /**

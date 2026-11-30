@@ -4,8 +4,9 @@
  *
  * The FSM turns the LV boards' power on once the HVC asks for it, then watches for faults.
  * In state order, it: waits for the HVC's LV power-up request, turns every eFuse on, then
- * monitors ESTOP, the HVC fault message, and the eFuse FAULT pins.
+ * monitors ESTOP and the eFuse FAULT pins.
  * Any fault goes to STATE_FAULT, which turns every eFuse off and stays there until a reset.
+ * An HVC fault is not a DIST fault: the HVC keeps the DIST powered while it faults.
  *
  * Sections, in order:
  *   GLOBAL VARIABLES:    the DIST-wide variables (types in dist_types.h).
@@ -46,7 +47,7 @@ static void ArmEfuseFaults(void);
 // ==== Global variables ====
 // The one variable of each DIST-wide type (types in dist_types.h).
 // Any file that includes fsm.h can use them.
-// g_fault_flags is volatile because the CAN interrupt writes it.
+// g_fault_flags is volatile because the eFuse FAULT pin interrupts write it.
 // g_state stays volatile to be safe, but only the main loop writes it.
 // g_shared marks its interrupt-written fields volatile.
 
@@ -77,7 +78,7 @@ void FSM_Init(void) {
  *
  * A fault reaches STATE_FAULT one of two ways.
  * A state that finds a fault sets its flag and goes to STATE_FAULT itself, in the same pass.
- * The CAN interrupt only sets a flag; the FSM_AnyFaultActive() check here then moves to STATE_FAULT
+ * A pin interrupt only sets a flag; the FSM_AnyFaultActive() check here then moves to STATE_FAULT
  * on the next pass.
  *
  * Side effects: may set g_fault_flags.estop and change g_state.
@@ -122,7 +123,7 @@ void FSM_Run(void) {
  * @brief Waits for the HVC to ask for LV power, with every eFuse still off.
  *
  * Blinks DEBUG_LED every STARTUP_LED_BLINK_MS while waiting.
- * ESTOP and the HVC fault message are checked by FSM_Run(); the eFuse FAULT pins are not armed yet.
+ * ESTOP is checked by FSM_Run(); the eFuse FAULT pins are not armed yet.
  *
  * Exit Condition: LV power-up request received from the HVC.
  * Exit State: STATE_ENABLE_EFUSES
@@ -169,7 +170,7 @@ static void EnableEfuses(void) {
  * transients do not fault.
  * After that, ArmEfuseFaults() arms the pin interrupts and faults on any FAULT pin already low.
  * From then on a trip sets its fault flag from the interrupt, and FSM_Run() moves to STATE_FAULT.
- * ESTOP and the HVC fault message are checked by FSM_Run().
+ * ESTOP is checked by FSM_Run().
  *
  * Exit Condition: an eFuse FAULT pin already low when the check is armed.
  * Exit State: STATE_FAULT

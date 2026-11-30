@@ -37,32 +37,26 @@ NO_EXTI_IN_SIM = pytest.mark.xfail(
 
 
 # --- HVC fault message ---
+# An HVC fault doesn't fault the DIST: the HVC keeps the DIST powered while it faults.
 
-def test_hvc_fault_turns_every_efuse_off(board: Board):
+def test_hvc_fault_leaves_every_efuse_on(board: Board):
     power_up(board)
     board.wait(ms=500)
-    board.can.send(HVC_FAULT_ID, bytes([0x00, 0x00, 0x01]))
-    wait_for_efuses_off(board)
-    assert all_efuses_off(board)
-
-
-def test_hvc_fault_message_of_zeros_is_ignored(board: Board):
-    power_up(board)
-    board.wait(ms=500)
-    board.can.send(HVC_FAULT_ID, bytes([0x00, 0x00, 0x00]))
-    board.wait(ms=500)
+    board.can.send(HVC_FAULT_ID, bytes([0xFF, 0xFF, 0xFF]))
+    board.wait(ms=1000)
     assert all_efuses_on(board)
+    assert board.can.sent(FAULT_ID) == []
 
 
-def test_hvc_fault_before_power_up_keeps_every_efuse_off(board: Board):
+def test_hvc_fault_before_power_up_doesnt_stop_it(board: Board):
     idle_inputs(board)
     wait_for_main_loop(board)
     board.can.send(HVC_FAULT_ID, bytes([0x80]))
     board.wait(ms=50)
     board.can.send(LV_POWERUP_REQUEST_ID, bytes([0x01]))
+    board.gpio.wait_for(*CTRL_PINS["drd"], high=True, within_ms=50)
     board.wait(ms=500)
-    assert all_efuses_off(board)
-    assert board.gpio.edges(*CTRL_PINS["drd"]) == []
+    assert all_efuses_on(board)
 
 
 # --- eFuse FAULT pins ---

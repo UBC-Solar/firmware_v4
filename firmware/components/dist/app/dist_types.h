@@ -35,14 +35,14 @@ typedef enum {
  * @brief Every condition that sends the DIST to STATE_FAULT, one bool each.
  *
  * FSM_Run() goes to STATE_FAULT on the first pass that finds any flag true.
- * Flags are set by the FSM, the eFuse fault callbacks, and the CAN receive interrupt, and are never
- * cleared, so a flag stays set until the DIST resets.
+ * Flags are set by the FSM and the eFuse fault callbacks, and are never cleared, so a flag stays set
+ * until the DIST resets.
+ * An HVC fault is not one of them: the HVC keeps the DIST powered while it faults.
  * Every field must be a bool: FSM_AnyFaultActive() reads the struct as a list of bools, and
  * debug_output.c names them in this order.
  */
 typedef struct {
     bool estop;           // ESTOP pressed (skipped with IGNORE_ESTOP)
-    bool hvc_fault;       // HVC fault message received with any non-zero byte
     bool drd_fuse;        // DRD eFuse tripped
     bool mdi_fuse;        // MDI eFuse tripped
     bool spare_fuse;      // SPARE eFuse tripped

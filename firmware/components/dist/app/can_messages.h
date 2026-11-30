@@ -34,7 +34,6 @@
 // Each one must also be in CAN_RX_IDS (can_messages.c), or the RX filters drop it.
 
 // --- HVC ---
-#define HVC_FAULT_ID                0x321U
 #define LV_POWERUP_REQUEST_ID       0x323U
 
 // TX: CAN_Messages_SendAll() from FSM_Run(), CAN_Messages_SendLvPowerupAck() from EnableEfuses()
@@ -46,7 +45,7 @@ void CAN_Messages_SendLvPowerupAck(void);
 // Every RX CAN ID above, the ones CAN_Messages_HandleRx() handles.
 // DIST_Init() sets the RX filters from it.
 // Update CAN_RX_ID_COUNT with the list: a wrong count does not compile.
-#define CAN_RX_ID_COUNT 2U
+#define CAN_RX_ID_COUNT 1U
 extern const uint16_t CAN_RX_IDS[CAN_RX_ID_COUNT];
 
 void CAN_Messages_HandleRx(const CAN_RxMessage_t *rx_message);

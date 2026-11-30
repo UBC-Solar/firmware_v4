@@ -253,14 +253,15 @@ static uint16_t AmpsToMilliampsU16(float current_A) {
 // ==== RX messages ====
 // What the DIST does with each message it receives.
 // The CAN driver calls CAN_Messages_HandleRx() from the CAN receive interrupt, so it only writes
-// g_shared and g_fault_flags; the FSM acts on them in the main loop.
+// g_shared; the FSM acts on it in the main loop.
 // CAN_RX_IDS lists the IDs the RX filters let in.
+// The HVC fault message is not one of them: an HVC fault doesn't fault the DIST. The HVC's own
+// STATE_FAULT keeps the DIST powered, so the LV boards stay on while the HVC opens the contactors.
 
 // Every ID CAN_Messages_HandleRx() handles, in RX CAN IDS order.
 // Keep the two in sync: an ID missing here is dropped by the RX filters, so the handler never
 // sees it.
 const uint16_t CAN_RX_IDS[] = {
-    HVC_FAULT_ID,
     LV_POWERUP_REQUEST_ID,
 };
 
@@ -269,7 +270,7 @@ const uint16_t CAN_RX_IDS[] = {
  *
  * Called by the CAN driver from the RX FIFO interrupt, after the frame has been read from hardware.
  *
- * Side effects: may set g_shared.lv_powerup_received or g_fault_flags.hvc_fault.
+ * Side effects: may set g_shared.lv_powerup_received.
  *
  * @param rx_message The received message.
  */
@@ -280,16 +281,6 @@ void CAN_Messages_HandleRx(const CAN_RxMessage_t *rx_message) {
     }
 
     switch (rx_message->rx_header.StdId) {
-        case HVC_FAULT_ID:
-            // Any non-zero byte means the HVC has a fault
-            for (uint32_t i = 0U; i < rx_message->rx_header.DLC; i++) {
-                if (rx_message->data[i] != 0U) {
-                    g_fault_flags.hvc_fault = true;
-                    break;
-                }
-            }
-            break;
-
         case LV_POWERUP_REQUEST_ID:
             // Bit 0 set: the HVC asks the DIST to power the LV boards
             if (rx_message->data[0] & 0x01U) {

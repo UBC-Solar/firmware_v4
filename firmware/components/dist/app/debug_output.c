@@ -112,7 +112,6 @@ static void PrintNewFaults(void) {
     // Same order as FaultFlags (dist_types.h)
     static const char *const fault_names[] = {
         "ESTOP pressed",
-        "HVC fault message received",
         "DRD eFuse tripped",
         "MDI eFuse tripped",
         "SPARE eFuse tripped",

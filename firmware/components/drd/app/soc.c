@@ -10,8 +10,8 @@
 #include "main.h"
 #include <math.h>
 
-volatile float g_total_pack_voltage_soc;
-volatile float g_pack_current_soc;
+static volatile float s_pack_voltage_v;
+static volatile float s_pack_current_a;
 
 /* DEFINES */
 #define SOC 0
@@ -280,17 +280,22 @@ static uint32_t soc_time_start;
 static uint32_t soc_time_diff;
 #endif // DEBUG
 
-void SocPredictThenUpdate(float g_total_pack_voltage_soc,
-                          float g_pack_current_soc,
-                          float time_step)
+void SocSetPackVoltage(float voltage_v) { s_pack_voltage_v = voltage_v; }
+
+void SocSetPackCurrent(float current_a) { s_pack_current_a = current_a; }
+
+void SocPredictThenUpdate(float time_step)
 {
+    float pack_voltage_v = s_pack_voltage_v;
+    float pack_current_a = s_pack_current_a;
+
 // When debugging we can check the duration of this function to measure performance.
 #ifdef DEBUG
     soc_time_start = HAL_GetTick();
 #endif // DEBUG
 
-    PredictState(g_pack_current_soc, time_step);
-    UpdateFilter(g_total_pack_voltage_soc, g_pack_current_soc);
+    PredictState(pack_current_a, time_step);
+    UpdateFilter(pack_voltage_v, pack_current_a);
 
 #ifdef DEBUG
     soc_time_diff = HAL_GetTick() - soc_time_start;
@@ -304,4 +309,6 @@ float SocGetVoltage() { return last_predicted_V; }
 
 float SocGetUc() { return (state[UC]); }
 
-void SocInitSoc(int voltage) { state[SOC] = GetSocFromVoltage(voltage); }
+void SocInitSoc(void) {
+    state[SOC] = GetSocFromVoltage((int)(s_pack_voltage_v + 0.5f));
+}

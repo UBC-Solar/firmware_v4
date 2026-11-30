@@ -140,8 +140,8 @@ void LcdAppCanRxHandler(uint32_t msg_id, uint8_t* data)
         uint32_t pack_voltage_mv = ((uint32_t)data[0]) | ((uint32_t)data[1] << 8) |
                                    ((uint32_t)data[2] << 16) | ((uint32_t)data[3] <<  24);
         float pack_voltage_v = (float)pack_voltage_mv / 1000.0f;
-        CyclicDataSetPackVoltage((uint16_t)pack_voltage_v);
-        g_total_pack_voltage_soc = pack_voltage_v;
+        CyclicDataSetPackVoltage(pack_voltage_mv);
+        SocSetPackVoltage(pack_voltage_v);
         osEventFlagsSet(calculate_soc_flagHandle, SOC_CALCULATE_ON);
         break;
     }
@@ -149,8 +149,8 @@ void LcdAppCanRxHandler(uint32_t msg_id, uint8_t* data)
         int32_t pack_current_ma = (int32_t)(((uint32_t)data[0] << 24) | ((uint32_t)data[1] << 16) |
                                             ( (uint32_t)data[2] << 8 ) | ((uint32_t)data[3]));
         float pack_current_a = (float)pack_current_ma / 1000.0f;
-        CyclicDataSetPackCurrent((int16_t)pack_current_a);
-        g_pack_current_soc = pack_current_a;
+        CyclicDataSetPackCurrent(pack_current_ma);
+        SocSetPackCurrent(pack_current_a);
         break;
     }
     case STR_CAN_MSG_ID: { // Handle page changes for the LCD

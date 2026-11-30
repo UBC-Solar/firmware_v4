@@ -56,7 +56,7 @@ void TasksCalculateSoc(void *argument)
     );
 
     // TODO: Might be unsafe if load instruction was not done before calling this function
-    SocInitSoc(g_total_pack_voltage_soc + 0.5f); // voltage is rounded to nearest integer. Done by adding 0.5
+    SocInitSoc();
 
     // Clear flag for next wait
     osEventFlagsClear(calculate_soc_flagHandle, SOC_CALCULATE_ON);
@@ -71,7 +71,7 @@ void TasksCalculateSoc(void *argument)
             osWaitForever
         );
 
-        SocPredictThenUpdate(g_total_pack_voltage_soc, g_pack_current_soc, SOC_TIME_STEP);
+        SocPredictThenUpdate(SOC_TIME_STEP);
         uint8_t soc = (uint8_t)(SocGetSoc() * 100);
         CyclicDataSetSoc(soc);
 

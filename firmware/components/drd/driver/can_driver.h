@@ -23,8 +23,8 @@
 #define COMMIT_HASH_CAN_ID					0x405
 
 #define CAN_ID_BATT_FAULTS		 			0x622
-#define CAN_ID_PACK_VOLTAGE		    		0x623
-#define CAN_ID_PACK_HEALTH          		0x624
+#define CAN_ID_PACK_VOLTAGE		    		0x201 
+#define CAN_ID_PACK_CURRENT          		0x320 
 
 #define MPPTA_TEMPERATURE_CAN_ID            0x6A2
 #define MPPTB_TEMPERATURE_CAN_ID            0x6B2

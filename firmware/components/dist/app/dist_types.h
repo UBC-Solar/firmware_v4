@@ -82,7 +82,7 @@ typedef struct {
 
     // Periodic tasks. Run every pass, in any state.
     uint32_t heartbeat;      // DIST heartbeat transmit
-    uint32_t lv_powerup_ack; // LV power-up acknowledge transmit
+    uint32_t lv_powerup_ack; // LV power-up acknowledge transmit (STATE_NORMAL only)
     uint32_t currents_tx;    // Currents transmit
     uint32_t branch_number;  // Branch number and commit hash transmit
     uint32_t fault_tx;       // Fault message transmit (STATE_FAULT only)

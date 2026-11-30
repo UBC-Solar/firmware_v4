@@ -46,7 +46,7 @@ static uint16_t AmpsToMilliampsU16(float current_A);
  * @brief Sends every periodic DIST CAN message whose interval has elapsed.
  *
  * Heartbeat every HEARTBEAT_INTERVAL_MS.
- * LV power-up acknowledge every LV_POWERUP_ACK_INTERVAL_MS, in every state.
+ * LV power-up acknowledge every LV_POWERUP_ACK_INTERVAL_MS, only in STATE_NORMAL (eFuses on).
  * Currents every CURRENTS_TX_INTERVAL_MS, read from the ADC into g_shared.adc just before.
  * Branch number and commit hash every BRANCH_NUMBER_INTERVAL_MS.
  * Fault every FAULT_TX_INTERVAL_MS, only in STATE_FAULT.
@@ -59,10 +59,10 @@ void CAN_Messages_SendAll(void) {
         SendHeartbeat();
     }
 
-    // TODO: sent in every state, even before the HVC asks for LV power, so the HVC's wait for it in
-    // STATE_LV_POWERUP passes straight away. Kept from the old firmware; decide if it should only
-    // be sent once the eFuses are on.
-    if (FSM_TimerElapsed(LV_POWERUP_ACK_INTERVAL_MS, &g_ticks.lv_powerup_ack)) {
+    // Only while the eFuses are on: the ack tells the HVC the LV boards are powered, and its
+    // STATE_LV_POWERUP waits for it. EnableEfuses() sends the first one.
+    if ((g_state == STATE_NORMAL) &&
+        FSM_TimerElapsed(LV_POWERUP_ACK_INTERVAL_MS, &g_ticks.lv_powerup_ack)) {
         CAN_Messages_SendLvPowerupAck();
     }
 

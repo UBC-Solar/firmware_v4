@@ -54,7 +54,7 @@
 // Message IDs and layouts are in can_messages.h / can_messages.c.
 
 #define HEARTBEAT_INTERVAL_MS           500U  // DIST heartbeat
-#define LV_POWERUP_ACK_INTERVAL_MS      500U  // LV power-up acknowledge, sent in every state
+#define LV_POWERUP_ACK_INTERVAL_MS      500U  // LV power-up acknowledge, only in STATE_NORMAL
 #define CURRENTS_TX_INTERVAL_MS         1000U // eFuse currents and TEL current
 #define BRANCH_NUMBER_INTERVAL_MS       1000U // Firmware branch number and commit hash
 #define FAULT_TX_INTERVAL_MS            200U  // DIST fault message, only sent in STATE_FAULT

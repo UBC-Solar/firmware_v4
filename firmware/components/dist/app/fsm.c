@@ -145,8 +145,8 @@ static void Startup(void) {
  *
  * Runs once, for one pass.
  * The eFuse FAULT interrupts stay unarmed: Normal() arms them once the outputs have settled.
- * Also sends the LV power-up acknowledge straight away, so the HVC does not wait for the periodic
- * one, and turns DEBUG_LED on.
+ * Also sends the first LV power-up acknowledge straight away, so the HVC does not wait for the
+ * periodic one (sent in STATE_NORMAL from then on), and turns DEBUG_LED on.
  *
  * Exit Condition: none (immediately).
  * Exit State: STATE_NORMAL
@@ -156,6 +156,7 @@ static void EnableEfuses(void) {
 
     GPIO_Write(DEBUG_GPIO_Port, DEBUG_Pin, GPIO_PIN_SET);
     CAN_Messages_SendLvPowerupAck();
+    g_ticks.lv_powerup_ack = HAL_GetTick(); // Next ack in LV_POWERUP_ACK_INTERVAL_MS, not next pass
     PRINT_STEP("eFuses on");
 
     g_ticks.state_entry = HAL_GetTick();

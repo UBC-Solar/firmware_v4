@@ -32,6 +32,7 @@ void FSM_DrdFuseFaultCallback(bool armed);
 void FSM_MdiFuseFaultCallback(bool armed);
 void FSM_SpareFuseFaultCallback(bool armed);
 void FSM_SpareCtrlFuseFaultCallback(bool armed);
+void FSM_SpareMuxFuseFaultCallback(bool armed);
 
 // Helpers used across the DIST app
 bool FSM_TimerElapsed(uint32_t interval_ms, uint32_t *last_tick);

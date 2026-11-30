@@ -47,6 +47,7 @@ typedef struct {
     bool mdi_fuse;        // MDI eFuse tripped
     bool spare_fuse;      // SPARE eFuse tripped
     bool spare_ctrl_fuse; // SPARE_CTRL eFuse tripped
+    bool spare_mux_fuse;  // SPARE_MUX eFuse tripped (skipped with KEEP_SPARE_MUX_OFF)
 } FaultFlags;
 
 /**

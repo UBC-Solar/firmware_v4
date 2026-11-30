@@ -45,8 +45,9 @@ void GPIO_Toggle(GPIO_TypeDef *port, uint16_t pin) {
  *
  * The TPS259631 FAULT pin is open-drain and active-low (pulled up on the board), so a falling edge
  * means the eFuse shut its output off.
- * All four pins are on GPIOB (PB12-PB15), which share EXTI15_10_IRQn; its handler is in the
- * USER CODE section of cube stm32f1xx_it.c.
+ * DRD, MDI, SPARE_CTRL and SPARE are on GPIOB (PB12-PB15), which share EXTI15_10_IRQn.
+ * SPARE_MUX is on PC6, which uses EXTI9_5_IRQn.
+ * Both handlers are in the USER CODE section of cube stm32f1xx_it.c.
  * Edges are ignored until Normal() arms them (g_shared.efuse_irq_armed) once the eFuses settle.
  *
  * TODO: set these pins up as EXTI in dist.ioc instead, so cube gpio.c and stm32f1xx_it.c generate
@@ -55,13 +56,19 @@ void GPIO_Toggle(GPIO_TypeDef *port, uint16_t pin) {
 void GPIO_InitEfuseFaultInterrupts(void) {
     GPIO_InitTypeDef gpio_init = {0};
 
-    gpio_init.Pin = DRD_FUSE_Pin | MDI_FUSE_Pin | SPARE_CTRL_FUSE_Pin | SPARE_FUSE_Pin;
     gpio_init.Mode = GPIO_MODE_IT_FALLING;
     gpio_init.Pull = GPIO_NOPULL;
+
+    gpio_init.Pin = DRD_FUSE_Pin | MDI_FUSE_Pin | SPARE_CTRL_FUSE_Pin | SPARE_FUSE_Pin;
     HAL_GPIO_Init(DRD_FUSE_GPIO_Port, &gpio_init);
+
+    gpio_init.Pin = SPARE_MUX_FUSE_Pin;
+    HAL_GPIO_Init(SPARE_MUX_FUSE_GPIO_Port, &gpio_init);
 
     HAL_NVIC_SetPriority(EXTI15_10_IRQn, 0, 0);
     HAL_NVIC_EnableIRQ(EXTI15_10_IRQn);
+    HAL_NVIC_SetPriority(EXTI9_5_IRQn, 0, 0);
+    HAL_NVIC_EnableIRQ(EXTI9_5_IRQn);
 }
 
 /**
@@ -71,8 +78,8 @@ void GPIO_InitEfuseFaultInterrupts(void) {
  * pin is not read again here.
  * Each callback in fsm.c sets its fault flag if g_shared.efuse_irq_armed is true.
  *
- * Side effects: may set g_fault_flags.drd_fuse, mdi_fuse, spare_fuse, or spare_ctrl_fuse (through
- * the fsm.c callbacks).
+ * Side effects: may set g_fault_flags.drd_fuse, mdi_fuse, spare_fuse, spare_ctrl_fuse, or
+ * spare_mux_fuse (through the fsm.c callbacks).
  *
  * @param GPIO_Pin Pin that triggered the interrupt (for example, DRD_FUSE_Pin).
  */
@@ -92,6 +99,10 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
 
         case SPARE_CTRL_FUSE_Pin:
             FSM_SpareCtrlFuseFaultCallback(g_shared.efuse_irq_armed);
+            break;
+
+        case SPARE_MUX_FUSE_Pin:
+            FSM_SpareMuxFuseFaultCallback(g_shared.efuse_irq_armed);
             break;
 
         default:

@@ -32,6 +32,7 @@ PinLevels GPIO_Runtime_Read(void) {
     pins.mdi_fuse = GPIO_Read(MDI_FUSE_GPIO_Port, MDI_FUSE_Pin);
     pins.spare_fuse = GPIO_Read(SPARE_FUSE_GPIO_Port, SPARE_FUSE_Pin);
     pins.spare_ctrl_fuse = GPIO_Read(SPARE_CTRL_FUSE_GPIO_Port, SPARE_CTRL_FUSE_Pin);
+    pins.spare_mux_fuse = GPIO_Read(SPARE_MUX_FUSE_GPIO_Port, SPARE_MUX_FUSE_Pin);
 
     return pins;
 }

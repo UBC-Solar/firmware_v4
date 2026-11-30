@@ -267,6 +267,22 @@ void FSM_SpareCtrlFuseFaultCallback(bool armed) {
     }
 }
 
+/**
+ * @brief Handles SPARE_MUX_FUSE falling: sets the SPARE_MUX eFuse fault if it is armed.
+ *
+ * Also ignored with KEEP_SPARE_MUX_OFF: that eFuse is never turned on then, so its FAULT pin has
+ * no defined level.
+ *
+ * Side effects: sets g_fault_flags.spare_mux_fuse.
+ *
+ * @param armed true to record the fault, false to ignore this edge.
+ */
+void FSM_SpareMuxFuseFaultCallback(bool armed) {
+    if (armed && !KEEP_SPARE_MUX_OFF) {
+        g_fault_flags.spare_mux_fuse = true;
+    }
+}
+
 // ==== Helpers ====
 // Small functions used by the states and FSM_Run().
 // Grouped by topic: Timing, Faults, eFuses.
@@ -335,7 +351,7 @@ static void CheckEstop(void) {
  * Called once from Normal(), once the eFuses have settled.
  *
  * Side effects: sets g_shared.efuse_irq_armed; may set g_fault_flags.drd_fuse, mdi_fuse,
- * spare_fuse, or spare_ctrl_fuse.
+ * spare_fuse, spare_ctrl_fuse, or spare_mux_fuse.
  */
 static void ArmEfuseFaults(void) {
     PinLevels pins;
@@ -354,6 +370,9 @@ static void ArmEfuseFaults(void) {
     }
     if (pins.spare_ctrl_fuse == GPIO_PIN_RESET) {
         FSM_SpareCtrlFuseFaultCallback(true);
+    }
+    if (pins.spare_mux_fuse == GPIO_PIN_RESET) {
+        FSM_SpareMuxFuseFaultCallback(true);
     }
 
     PRINT_STEP("eFuses settled, eFuse fault check armed");

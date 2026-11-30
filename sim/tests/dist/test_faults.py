@@ -24,8 +24,8 @@ from tests.dist.dist_board import (
     wait_for_main_loop,
 )
 
-# The eFuses whose FAULT pins are monitored. SPARE_MUX is not (test below).
-MONITORED_FUSES = ["drd", "mdi", "spare", "spare_ctrl"]
+# The eFuses whose FAULT pins are monitored: all five
+MONITORED_FUSES = ["drd", "mdi", "spare", "spare_ctrl", "spare_mux"]
 
 # Renode gap, checked 2026-11-29: a GPIO input edge never reaches the emulated EXTI (no pending
 # interrupt in the NVIC), and EXTI_PR reads 0 even after a software trigger, so HAL's
@@ -85,15 +85,6 @@ def test_efuse_fault_pin_already_low_faults_once_settled(board: Board, fuse: str
     off_at = wait_for_efuses_off(board, within_ms=EFUSE_SETTLE_MS + 50)
     assert EFUSE_SETTLE_MS - 5 <= off_at - on_at <= EFUSE_SETTLE_MS + 20, off_at - on_at
     assert all_efuses_off(board)
-
-
-def test_spare_mux_fault_pin_is_not_monitored(board: Board):
-    # Current behaviour, kept from main: SPARE_MUX_FUSE (PC6) is never checked.
-    # The spare-mux-fault branch changes this.
-    power_up(board)
-    board.gpio.set(*FUSE_PINS["spare_mux"], False)
-    board.wait(ms=EFUSE_SETTLE_MS + 500)
-    assert all_efuses_on(board)
 
 
 def test_efuse_trip_that_clears_while_settling_is_ignored(board: Board):

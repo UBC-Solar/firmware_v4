@@ -25,6 +25,7 @@ typedef struct {
     GPIO_PinState mdi_fuse;        // Active-low: GPIO_PIN_RESET = MDI eFuse tripped
     GPIO_PinState spare_fuse;      // Active-low: GPIO_PIN_RESET = SPARE eFuse tripped
     GPIO_PinState spare_ctrl_fuse; // Active-low: GPIO_PIN_RESET = SPARE_CTRL eFuse tripped
+    GPIO_PinState spare_mux_fuse;  // Active-low: GPIO_PIN_RESET = SPARE_MUX eFuse tripped
 } PinLevels;
 
 PinLevels GPIO_Runtime_Read(void);

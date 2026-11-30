@@ -258,4 +258,10 @@ void EXTI15_10_IRQHandler(void)
     HAL_GPIO_EXTI_IRQHandler(SPARE_CTRL_FUSE_Pin);
     HAL_GPIO_EXTI_IRQHandler(SPARE_FUSE_Pin);
 }
+
+// eFuse FAULT pin PC6 (SPARE_MUX) is the only interrupt on EXTI9_5.
+void EXTI9_5_IRQHandler(void)
+{
+    HAL_GPIO_EXTI_IRQHandler(SPARE_MUX_FUSE_Pin);
+}
 /* USER CODE END 1 */

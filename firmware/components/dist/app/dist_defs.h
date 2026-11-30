@@ -23,7 +23,7 @@
 // refactor does not change behaviour; turn it off before the car runs.
 #define IGNORE_ESTOP                    true
 
-// The spare mux eFuse stays off when the others turn on.
+// The spare mux eFuse stays off when the others turn on, and its FAULT pin is not checked.
 // Was SPARE_MUX_BENCHTOP in the old gpio_driver.c (never defined, so the spare mux turned on).
 #define KEEP_SPARE_MUX_OFF              false
 

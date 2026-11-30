@@ -62,7 +62,7 @@ void DEBUG_Output_Init(bool led_panel_found) {
         PRINT_BENCH("IGNORE_ESTOP on: ESTOP does not fault");
     }
     if (KEEP_SPARE_MUX_OFF) {
-        PRINT_BENCH("KEEP_SPARE_MUX_OFF on: spare mux eFuse stays off");
+        PRINT_BENCH("KEEP_SPARE_MUX_OFF on: spare mux eFuse stays off, its FAULT pin unchecked");
     }
 #else // DEBUG
     (void)led_panel_found;
@@ -117,6 +117,7 @@ static void PrintNewFaults(void) {
         "MDI eFuse tripped",
         "SPARE eFuse tripped",
         "SPARE_CTRL eFuse tripped",
+        "SPARE_MUX eFuse tripped",
     };
     _Static_assert(sizeof(fault_names) / sizeof(fault_names[0]) == sizeof(FaultFlags),
                    "fault_names must list every FaultFlags field, in order");
@@ -154,13 +155,15 @@ static void PrintReports(void) {
                (long)(g_shared.adc.spare_A * 1000.0f),
                (long)(g_shared.adc.tel_A * 1000.0f));
 
-    PRINT_PINS("ESTOP=%d MUX_STATUS=%d DRD_FUSE=%d MDI_FUSE=%d SPARE_FUSE=%d SPARE_CTRL_FUSE=%d",
+    PRINT_PINS("ESTOP=%d MUX_STATUS=%d DRD_FUSE=%d MDI_FUSE=%d SPARE_FUSE=%d SPARE_CTRL_FUSE=%d "
+               "SPARE_MUX_FUSE=%d",
                (int)g_shared.pins.estop,
                (int)g_shared.pins.mux_status,
                (int)g_shared.pins.drd_fuse,
                (int)g_shared.pins.mdi_fuse,
                (int)g_shared.pins.spare_fuse,
-               (int)g_shared.pins.spare_ctrl_fuse);
+               (int)g_shared.pins.spare_ctrl_fuse,
+               (int)g_shared.pins.spare_mux_fuse);
 }
 
 // --- Names ---

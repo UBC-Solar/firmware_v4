@@ -183,12 +183,9 @@ void SystemClock_Config(void)
 void Error_Handler(void)
 {
   /* USER CODE BEGIN Error_Handler_Debug */
-    /* User can add his own implementation to report the HAL error return state */
-    __disable_irq();
-    FSM_OpenAllContactors();
-    while (1)
-    {
-    }
+    // Opens the contactors, saves the caller's address in the reset record, and lets the
+    // watchdog reset the HVC (hvc_main.c). Never returns.
+    HVC_SafeStop(RESET_CAUSE_ERROR_HANDLER, (uint32_t)__builtin_return_address(0));
   /* USER CODE END Error_Handler_Debug */
 }
 #ifdef USE_FULL_ASSERT

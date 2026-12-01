@@ -17,6 +17,9 @@
 // Common
 #include "git_version.h"
 
+// Drivers
+#include "reset_driver.h" // RESET_GetRecord()
+
 // HVC app
 #include "debug_output.h"
 #include "fsm.h"
@@ -34,6 +37,11 @@ static void SendSuppVoltage(void);
 static void SendDcdcTemp(void);
 static void SendMotorPrecharge(void);
 static void SendMpptPrecharge(void);
+static void SendCanStatus(void);
+static void SendResetCause(void);
+
+// Helpers
+static uint32_t CapCount(uint32_t count, uint32_t max);
 
 // ==== TX messages ====
 // Every message the HVC sends.
@@ -45,7 +53,8 @@ static void SendMpptPrecharge(void);
 /**
  * @brief Sends every periodic HVC CAN message whose interval has elapsed.
  *
- * Heartbeat and commit hash every HVC_HEARTBEAT_INTERVAL_MS.
+ * Heartbeat, commit hash, and CAN status every HVC_HEARTBEAT_INTERVAL_MS, and the reset cause with
+ * them while in STATE_FAULT.
  * Shunt current every SHUNT_CURRENT_TX_INTERVAL_MS.
  * State, faults, warnings, and other measurements every CAN_TX_INTERVAL_MS.
  * Call from FSM_Run() every pass.
@@ -56,6 +65,10 @@ void CAN_Messages_SendAll(void) {
     if (FSM_TimerElapsed(HVC_HEARTBEAT_INTERVAL_MS, &g_ticks.hvc_heartbeat)) {
         SendHeartbeat();
         SendCommitHash();
+        SendCanStatus();
+        if (g_state == STATE_FAULT) {
+            SendResetCause();
+        }
     }
 
     if (FSM_TimerElapsed(SHUNT_CURRENT_TX_INTERVAL_MS, &g_ticks.shunt_current_tx)) {
@@ -130,7 +143,7 @@ static void SendState(void) {
  * @brief Sends every fault flag (FAULT_ID), one bit per flag.
  *
  * Bits follow FaultFlags (hvc_types.h) in order, starting at data[0] bit 7.
- * data[2] bits 4-0 are free.
+ * data[2] bits 3-0 are free.
  */
 static void SendFaults(void) {
     CAN_TxMessage_t tx_message = {0};
@@ -158,7 +171,8 @@ static void SendFaults(void) {
 
     tx_message.data[2] = (g_fault_flags.tel_heartbeat_timeout << 7) |
                         (g_fault_flags.mst_heartbeat_timeout << 6) |
-                        (g_fault_flags.dist_heartbeat_timeout << 5);
+                        (g_fault_flags.dist_heartbeat_timeout << 5) |
+                        (g_fault_flags.shunt_read_timeout << 4);
 
     CAN_QueueTxMessage(&tx_message);
 }
@@ -167,6 +181,8 @@ static void SendFaults(void) {
  * @brief Sends every warning flag (WARNING_ID), one bit per flag.
  *
  * Bits follow WarningFlags (hvc_types.h) in order, starting at data[0] bit 7.
+ * After them, data[0] bit 4 is BENCH_OVERRIDES_ON (hvc_defs.h): a bench override is on in this
+ * build.
  * A separate message from FAULT_ID: DIST treats any non-zero byte in FAULT_ID as a fault.
  */
 static void SendWarnings(void) {
@@ -176,7 +192,9 @@ static void SendWarnings(void) {
     tx_message.tx_header.DLC = 1;
 
     tx_message.data[0] = (g_warning_flags.dcdc_dropout << 7) |
-                        (g_warning_flags.supp_dropout << 6);
+                        (g_warning_flags.supp_dropout << 6) |
+                        (g_warning_flags.shunt_stale << 5) |
+                        (BENCH_OVERRIDES_ON << 4);
 
     CAN_QueueTxMessage(&tx_message);
 }
@@ -301,6 +319,78 @@ static void SendMpptPrecharge(void) {
 }
 
 /**
+ * @brief Sends the HVC's CAN error state and error counts (CAN_STATUS_ID).
+ *
+ * From this pass's g_shared.can (CAN_GetStatus(), can_driver.c), where each value is explained.
+ * Counts are since startup, and stop at their field's maximum instead of wrapping to 0.
+ *
+ * Byte layout (big-endian):
+ *  - [0]   TEC, transmit error counter
+ *  - [1]   REC, receive error counter
+ *  - [2:3] TX dropped: never sent (queue full, or HAL refused it)
+ *  - [4:5] TX failed: sent once, not delivered (no ACK, bus error, or lost arbitration)
+ *  - [6]   RX lost: RX FIFO overrun, or reading the FIFO failed
+ *  - [7]   bit 7 error passive, bit 6 bus-off, bits 5-3 bus-off count, bits 2-0 last error code
+ *          (0 none, 1 stuff, 2 form, 3 ACK, 4 bit recessive, 5 bit dominant, 6 CRC,
+ *          7 set by software)
+ */
+static void SendCanStatus(void) {
+    CAN_Status can = g_shared.can;
+    uint16_t tx_dropped = (uint16_t)CapCount(can.tx_dropped, UINT16_MAX);
+    uint16_t tx_failed = (uint16_t)CapCount(can.tx_failed, UINT16_MAX);
+    CAN_TxMessage_t tx_message = {0};
+
+    tx_message.tx_header.StdId = CAN_STATUS_ID;
+    tx_message.tx_header.DLC = 8;
+
+    tx_message.data[0] = can.tec;
+    tx_message.data[1] = can.rec;
+    tx_message.data[2] = (tx_dropped >> 8) & 0xFF;
+    tx_message.data[3] = (tx_dropped)      & 0xFF;
+    tx_message.data[4] = (tx_failed >> 8)  & 0xFF;
+    tx_message.data[5] = (tx_failed)       & 0xFF;
+    tx_message.data[6] = (uint8_t)CapCount(can.rx_lost, UINT8_MAX);
+    tx_message.data[7] = (uint8_t)((can.error_passive << 7) |
+                                   (can.bus_off << 6) |
+                                   (CapCount(can.bus_off_count, 7U) << 3) |
+                                   (can.last_error_code & 0x7U));
+
+    CAN_QueueTxMessage(&tx_message);
+}
+
+/**
+ * @brief Sends why the HVC last reset, and what it was doing (RESET_CAUSE_ID).
+ *
+ * From the reset record read at startup (RESET_GetRecord(), reset_driver.h, where each value is
+ * explained). Sent only in STATE_FAULT, where a watchdog reset or a safe stop lands.
+ *
+ * Byte layout (big-endian):
+ *  - [0]   Cause: 0 power-on, 1 watchdog (hang), 2 Error_Handler, 3 HardFault, 4 MemManage,
+ *          5 BusFault, 6 UsageFault, 7 NMI (RESET_Cause order)
+ *  - [1]   FsmState of the pass that was running
+ *  - [2:3] Blocking I2C call in progress: device address << 8 | register; 0 = none
+ *  - [4:7] Detail: Error_Handler's caller address, or SCB->CFSR for a CPU fault; 0 otherwise
+ */
+static void SendResetCause(void) {
+    RESET_Record record = RESET_GetRecord();
+    CAN_TxMessage_t tx_message = {0};
+
+    tx_message.tx_header.StdId = RESET_CAUSE_ID;
+    tx_message.tx_header.DLC = 8;
+
+    tx_message.data[0] = (uint8_t)record.cause;
+    tx_message.data[1] = record.fsm_state;
+    tx_message.data[2] = (record.i2c_call >> 8) & 0xFF;
+    tx_message.data[3] = (record.i2c_call)      & 0xFF;
+    tx_message.data[4] = (record.detail >> 24)  & 0xFF;
+    tx_message.data[5] = (record.detail >> 16)  & 0xFF;
+    tx_message.data[6] = (record.detail >> 8)   & 0xFF;
+    tx_message.data[7] = (record.detail)        & 0xFF;
+
+    CAN_QueueTxMessage(&tx_message);
+}
+
+/**
  * @brief Sends the LV power-up request (LV_POWERUP_REQUEST_ID).
  *
  * LvPowerup() resends this every LV_POWERUP_RETRY_MS until LV_POWERUP_ACK_ID comes back.
@@ -361,6 +451,20 @@ void CAN_Messages_SendChargerControl(void) {
 
     CAN_QueueTxMessage(&tx_message);
     charger_enable = 1U;
+}
+
+// --- Helpers ---
+
+/**
+ * @brief Caps a count at max, so a count too big for its message field reads as full instead of
+ *        wrapping to a small number.
+ *
+ * @param count Count to send.
+ * @param max   Largest value the message field holds.
+ * @return count, or max if count is bigger.
+ */
+static uint32_t CapCount(uint32_t count, uint32_t max) {
+    return (count > max) ? max : count;
 }
 
 // --- Template ---

@@ -15,6 +15,8 @@ static uint8_t raw_shunt_voltage_buf[3];
 // Volatile because written in ISR context (the I2C RxCplt callback) and read in main-loop context.
 static volatile int32_t shunt_voltage_nV = 0;
 static volatile int32_t shunt_current_mA = 0;
+// A good read since the last SHUNT_GetValues(), for CheckShuntReads() (fsm.c)
+static volatile bool new_read = false;
 
 // Register writes, called once by SHUNT_Init()
 static void Shunt_Write_Config(void);
@@ -167,7 +169,8 @@ static void Shunt_Write_Under_Voltage(void) {
 
 /**
  * @brief Trigger a read of the VSHUNT register.
- *        SHUNT_ProcessShuntVoltage() is called automatically from the I2C RxCplt callback.
+ *        SHUNT_ProcessShuntVoltage() is called from the I2C RxCplt callback, only if the read
+ *        succeeds: a failed read leaves the last values as they were, and sets no new_read.
  */
 void SHUNT_ReadShuntVoltage(void) {
     // TODO: test the interrupt-driven read (I2C_MemRead_IT()) and switch to it
@@ -215,6 +218,8 @@ void SHUNT_ProcessShuntVoltage(void) {
 
     // nV / nΩ = A; A * 1000 = mA
     shunt_current_mA = (int32_t)(((int64_t)shunt_voltage_nV * 1000) / SHUNT_RESISTANCE_NOHMS);
+
+    new_read = true;
 }
 
 /**
@@ -253,6 +258,8 @@ SHUNT_Values SHUNT_GetValues(void) {
 
     values.voltage_nv = shunt_voltage_nV;
     values.current_ma = shunt_current_mA;
+    values.new_read = new_read;
+    new_read = false; // Each good read is reported once
 
     return values;
 }

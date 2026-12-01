@@ -9,55 +9,100 @@
 
 CAN_Driver_t CAN_driver;
 
-static void tryTransmitFromQueue() {
-    uint32_t mailbox;
+static void tryTransmitFromQueue(void);
 
-    if (HAL_CAN_GetTxMailboxesFreeLevel(CAN_driver.can_handle) == 0) {
-        return;
+/**
+ * @brief Moves queued messages into the free TX mailboxes, oldest first, until the queue is empty
+ *        or no mailbox is free.
+ *
+ * A message HAL refuses is dropped and counted (tx_dropped), so it cannot block the queue.
+ * Called from CAN_QueueTxMessage() (CAN interrupts off) and from the CAN interrupts.
+ */
+static void tryTransmitFromQueue(void) {
+    while ((CAN_driver.tx_queue_pop_index != CAN_driver.tx_queue_push_index) &&
+           (HAL_CAN_GetTxMailboxesFreeLevel(CAN_driver.can_handle) > 0U)) {
+        uint32_t mailbox;
+        CAN_TxMessage_t *next_message =
+            (CAN_TxMessage_t*)&CAN_driver.tx_queue[CAN_driver.tx_queue_pop_index];
+
+        if (HAL_CAN_AddTxMessage(CAN_driver.can_handle, &next_message->tx_header,
+                                 next_message->data, &mailbox) != HAL_OK) {
+            CAN_driver.tx_dropped++;
+        }
+        CAN_driver.tx_queue_pop_index =
+            (CAN_driver.tx_queue_pop_index + 1U) % CAN_TX_QUEUE_CAPACITY;
     }
-
-    CAN_TxMessage_t *next_message =
-        (CAN_TxMessage_t*)&CAN_driver.tx_queue[CAN_driver.tx_queue_pop_index];
-    HAL_StatusTypeDef canStatus = HAL_CAN_AddTxMessage(
-        CAN_driver.can_handle,
-        &next_message->tx_header,
-        next_message->data,
-        &mailbox);
-
-    if (HAL_OK != canStatus) {
-        Error_Handler();
-    }
-    CAN_driver.tx_queue_pop_index = (CAN_driver.tx_queue_pop_index + 1U) % CAN_TX_QUEUE_CAPACITY;
 }
 
 /**
- * Queue a message to send over CAN.
- * Commands will be sent in order of queuing as soon as bus is available after calling startTx().
+ * @brief Queues a message to send over CAN, and sends it right away if a TX mailbox is free.
  *
- * This function is non-blocking and commands will be transmitted asynchronously.
- * The message buffer is copied into a queue buffer before the function returns.
+ * Non-blocking: the message is copied into the queue before this returns, and the CAN interrupts
+ * send the rest of the queue, in order, as mailboxes free up.
+ * If the queue is full, the message is dropped and counted (tx_dropped). A full queue means the
+ * bus is not taking messages (Ex. no other board to acknowledge them), which is not a reason to
+ * stop the HVC.
+ * Call from main-loop code only.
  *
- * @param message Pointer to buffer containing message to queue
+ * @param message Message to queue.
  */
 void CAN_QueueTxMessage(CAN_TxMessage_t *message) {
-    // Start critical section: a CAN TX complete interrupt must not run during this function
+    // Start critical section. Every CAN interrupt runs HAL_CAN_IRQHandler(), which also refills
+    // the TX mailboxes from the queue, so all three are turned off while the queue changes.
     HAL_NVIC_DisableIRQ(USB_HP_CAN1_TX_IRQn);
+    HAL_NVIC_DisableIRQ(USB_LP_CAN1_RX0_IRQn);
+    HAL_NVIC_DisableIRQ(CAN1_RX1_IRQn);
 
     uint32_t next_push_index = (CAN_driver.tx_queue_push_index + 1U) % CAN_TX_QUEUE_CAPACITY;
 
-    // Check if there is space in queue
     if (next_push_index == CAN_driver.tx_queue_pop_index) {
-        Error_Handler();
+        CAN_driver.tx_dropped++; // Queue full
+    } else {
+        volatile CAN_TxMessage_t *next_free_queue_slot =
+            &CAN_driver.tx_queue[CAN_driver.tx_queue_push_index];
+        memcpy((uint8_t *) next_free_queue_slot, (uint8_t *) message, sizeof(CAN_TxMessage_t));
+        CAN_driver.tx_queue_push_index = next_push_index;
     }
-
-    volatile CAN_TxMessage_t *next_free_queue_slot =
-        &CAN_driver.tx_queue[CAN_driver.tx_queue_push_index];
-    memcpy((uint8_t *) next_free_queue_slot, (uint8_t *) message, sizeof(CAN_TxMessage_t));
-    CAN_driver.tx_queue_push_index = next_push_index;
 
     tryTransmitFromQueue();
 
-    HAL_NVIC_EnableIRQ(USB_HP_CAN1_TX_IRQn); // End critical section
+    // End critical section
+    HAL_NVIC_EnableIRQ(USB_HP_CAN1_TX_IRQn);
+    HAL_NVIC_EnableIRQ(USB_LP_CAN1_RX0_IRQn);
+    HAL_NVIC_EnableIRQ(CAN1_RX1_IRQn);
+}
+
+/**
+ * @brief Reads the CAN peripheral's error state and the driver's error counts.
+ *
+ * Call once per pass, from HVC_Main(). Bus-offs are counted by comparing with the last call, so a
+ * bus-off that starts and ends between two calls (about 3 ms with AutoBusOff) is not counted.
+ *
+ * @return This pass's CAN status.
+ */
+CAN_Status CAN_GetStatus(void) {
+    static bool was_bus_off = false; // bus_off at the last call
+    static uint32_t bus_off_count = 0U;
+    uint32_t esr = CAN_driver.can_handle->Instance->ESR; // Error status register
+    CAN_Status status;
+
+    status.tec = (uint8_t)((esr & CAN_ESR_TEC) >> CAN_ESR_TEC_Pos);
+    status.rec = (uint8_t)((esr & CAN_ESR_REC) >> CAN_ESR_REC_Pos);
+    status.error_passive = ((esr & CAN_ESR_EPVF) != 0U);
+    status.bus_off = ((esr & CAN_ESR_BOFF) != 0U);
+    status.last_error_code = (uint8_t)((esr & CAN_ESR_LEC) >> CAN_ESR_LEC_Pos);
+
+    if (status.bus_off && !was_bus_off) {
+        bus_off_count++;
+    }
+    was_bus_off = status.bus_off;
+    status.bus_off_count = bus_off_count;
+
+    status.tx_dropped = CAN_driver.tx_dropped;
+    status.tx_failed = CAN_driver.tx_failed;
+    status.rx_lost = CAN_driver.rx_lost;
+
+    return status;
 }
 
 /**
@@ -184,11 +229,14 @@ void CAN_Init(CAN_HandleTypeDef *handle) {
 
     CAN_driver.can_handle = handle;
 
-    // Activate interrupt for completion of message transmission
+    // Interrupts: a TX mailbox finished (sent or failed), a message received, and a message lost
+    // because its RX FIFO was full (counted in HAL_CAN_ErrorCallback())
     if (HAL_CAN_ActivateNotification(CAN_driver.can_handle,
                                       CAN_IT_TX_MAILBOX_EMPTY |
                                       CAN_IT_RX_FIFO0_MSG_PENDING |
-                                      CAN_IT_RX_FIFO1_MSG_PENDING) != HAL_OK) {
+                                      CAN_IT_RX_FIFO1_MSG_PENDING |
+                                      CAN_IT_RX_FIFO0_OVERRUN |
+                                      CAN_IT_RX_FIFO1_OVERRUN) != HAL_OK) {
         Error_Handler();
     }
 
@@ -196,12 +244,13 @@ void CAN_Init(CAN_HandleTypeDef *handle) {
 }
 
 /**
- * @brief TEMPLATE function to be registered for receiving CAN messages
+ * @brief Reads one received message from an RX FIFO and passes it to CAN_Messages_HandleRx().
  *
- * TODO: register this function to be called inside the appropriate "Rx FIFO pending callback",
- * as determined by the filter configuration. That is, one of:
- *  - HAL_CAN_RxFifo0MsgPendingCallback()
- *  - HAL_CAN_RxFifo1MsgPendingCallback()
+ * Called from HAL_CAN_RxFifo0MsgPendingCallback() and HAL_CAN_RxFifo1MsgPendingCallback() (CAN RX
+ * interrupts).
+ * A read that fails is counted (rx_lost) and skipped.
+ *
+ * @param fifo_num CAN_FILTER_FIFO0 or CAN_FILTER_FIFO1.
  */
 void CAN_RecievedMessageCallback(uint32_t fifo_num) {
     CAN_RxMessage_t new_rx_message;
@@ -210,7 +259,8 @@ void CAN_RecievedMessageCallback(uint32_t fifo_num) {
         fifo_num,
         (CAN_RxHeaderTypeDef *) &new_rx_message.rx_header,
         (uint8_t *) new_rx_message.data) != HAL_OK) {
-        Error_Handler();
+        CAN_driver.rx_lost++;
+        return;
     }
 
     new_rx_message.timestamp = HAL_GetTick();
@@ -251,45 +301,56 @@ void HAL_CAN_TxMailbox2AbortCallback(CAN_HandleTypeDef *hcan) {
 }
 
 /**
- * @brief Handle a CAN TX complete interrupt for any of the 3 CAN TX mailboxes
+ * @brief Refills the TX mailboxes from the queue after a mailbox frees up.
  *
- * TODO: register this function to be called inside all of the following:
- *  - HAL_CAN_TxMailbox0CompleteCallback()
- *  - HAL_CAN_TxMailbox1CompleteCallback()
- *  - HAL_CAN_TxMailbox2CompleteCallback()
+ * Called from the TX mailbox complete and abort callbacks above, and from HAL_CAN_ErrorCallback()
+ * after a failed send (CAN interrupts).
  */
-void CAN_TxCompleteCallback() {
-    // Initiate next message transmission if possible
-    if (CAN_driver.tx_queue_pop_index != CAN_driver.tx_queue_push_index) {
-        tryTransmitFromQueue();
-    }
+void CAN_TxCompleteCallback(void) {
+    tryTransmitFromQueue(); // Does nothing if the queue is empty
 }
 
 /**
- * @brief Handle a CAN TX complete interrupt with error for any of the 3 CAN TX mailboxes
+ * @brief Counts the CAN errors HAL reports, and refills the TX mailboxes after a failed send.
  *
- * TODO: register this function to be called from HAL_CAN_ErrorCallback()
+ * HAL calls this from the CAN interrupts.
+ * Retransmission is off (cube can.c), so each message gets one try. A send that gets no ACK (Ex.
+ * no other board on the bus), hits a bus error, or loses arbitration frees its mailbox and lands
+ * here instead of in a complete callback. Each one is counted (tx_failed), and the queue refills
+ * the mailbox, so the queue keeps moving.
+ * A message lost because its RX FIFO was full is counted as rx_lost.
+ * Then clears HAL's error code: HAL only ever adds bits to it, so without clearing, each error
+ * would be counted again on every later call.
  *
- * @note This function assumes auto retransmission is ENABLED!
+ * @param hcan CAN handle the errors are for.
  */
-void CAN_ErrorCallback() {
-    // This callback is needed if automatic retransmission is DISABLED in the CAN configuration.
-    // If board is disconnected from CAN bus, TX requests will complete with error due to lack of
-    // CAN message acknowledgement from another device.
-    // Continue as if this was a clean transmission completion; note that multiple TX mailboxes may
-    // need an error serviced in one interrupt
+void HAL_CAN_ErrorCallback(CAN_HandleTypeDef *hcan) {
+    uint32_t error = HAL_CAN_GetError(hcan);
 
-    // With automatic retransmission ENABLED, if the board is disconnected from the CAN bus (or no
-    // other devices on the bus are active), messages go unacknowledged and are resent forever.
-    // The CAN_driver.tx_queue will overflow and the firmware will fault
+    // 1. Failed sends: at most one per mailbox
+    uint32_t tx_failed_now = 0U;
+    if ((error & (HAL_CAN_ERROR_TX_TERR0 | HAL_CAN_ERROR_TX_ALST0)) != 0U) {
+        tx_failed_now++;
+    }
+    if ((error & (HAL_CAN_ERROR_TX_TERR1 | HAL_CAN_ERROR_TX_ALST1)) != 0U) {
+        tx_failed_now++;
+    }
+    if ((error & (HAL_CAN_ERROR_TX_TERR2 | HAL_CAN_ERROR_TX_ALST2)) != 0U) {
+        tx_failed_now++;
+    }
+    CAN_driver.tx_failed += tx_failed_now;
 
-    if (CAN_driver.can_handle->ErrorCode & (HAL_CAN_ERROR_TX_TERR0)) {
-        CAN_TxCompleteCallback();
+    // 2. Received messages lost to a full RX FIFO
+    if ((error & HAL_CAN_ERROR_RX_FOV0) != 0U) {
+        CAN_driver.rx_lost++;
     }
-    if (CAN_driver.can_handle->ErrorCode & (HAL_CAN_ERROR_TX_TERR1)) {
-        CAN_TxCompleteCallback();
+    if ((error & HAL_CAN_ERROR_RX_FOV1) != 0U) {
+        CAN_driver.rx_lost++;
     }
-    if (CAN_driver.can_handle->ErrorCode & (HAL_CAN_ERROR_TX_TERR2)) {
+
+    // 3. Clear, then send from the queue into the mailboxes the failed sends freed
+    HAL_CAN_ResetError(hcan);
+    if (tx_failed_now > 0U) {
         CAN_TxCompleteCallback();
     }
 }

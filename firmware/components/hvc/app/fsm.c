@@ -25,6 +25,7 @@
 
 // Drivers
 #include "gpio_driver.h"
+#include "reset_driver.h"
 
 // HVC app
 #include "can_messages.h"
@@ -47,10 +48,11 @@ static void LvPowerup(void);
 static void Monitoring(void);
 static void Fault(void);
 
-// Fault, heartbeat, shunt current, DCDC temperature, and supp battery checks
+// Fault, heartbeat, shunt current and reads, DCDC temperature, and supp battery checks
 static void CheckStartupFaultPins(void);
 static void CheckHeartbeats(void);
 static void CheckShuntCurrent(void);
+static void CheckShuntReads(void);
 static void CheckDcdcTemp(void);
 static void CheckSuppVoltage(void);
 
@@ -95,8 +97,9 @@ void FSM_Init(void) {
  * @brief Runs one pass of the FSM. Call from HVC_Main() every pass.
  *
  * In order: prints the debug output (DEBUG_Output_Run(), debug_output.c), checks heartbeat
- * timeouts, the shunt current, and the DCDC temperature, switches to STATE_FAULT if any fault flag
- * is set, sends periodic CAN messages, updates the supp-low LED, blinks DEBUG_LED, then runs the
+ * timeouts, the shunt current and reads, and the DCDC temperature, switches to STATE_FAULT if any
+ * fault flag is set, sends periodic CAN messages, updates the supp-low LED, blinks DEBUG_LED,
+ * saves the state for the reset record (RESET_SaveFsmState(), reset_driver.c), then runs the
  * current state's function.
  *
  * A fault reaches STATE_FAULT one of two ways.
@@ -104,14 +107,16 @@ void FSM_Init(void) {
  * An interrupt only sets a flag; the FSM_AnyFaultActive() check here then moves to STATE_FAULT
  * on the next pass.
  *
- * Side effects: may set heartbeat timeout flags, overcurrent, reverse_current, or dcdc_overtemp,
- * and change g_state.
+ * Side effects: may set heartbeat timeout flags, overcurrent, reverse_current,
+ * shunt_read_timeout, or dcdc_overtemp, sets or clears the shunt_stale warning, and may change
+ * g_state.
  */
 void FSM_Run(void) {
     DEBUG_Output_Run(); // First, so it sees this pass's flags before anything clears them
 
     CheckHeartbeats();
     CheckShuntCurrent();
+    CheckShuntReads();
     CheckDcdcTemp();
 
     if (FSM_AnyFaultActive()) {
@@ -121,6 +126,9 @@ void FSM_Run(void) {
     CAN_Messages_SendAll();
     CheckSuppVoltage();
     BlinkDebugLed();
+
+    // If this pass hangs or crashes, the reset record shows which state it was in
+    RESET_SaveFsmState((uint8_t)g_state);
 
     switch (g_state) {
         case STATE_RESET:
@@ -942,6 +950,37 @@ static void CheckShuntCurrent(void) {
     }
 }
 
+/**
+ * @brief Sets the shunt_stale warning and the shunt_read_timeout fault from how long ago the last
+ *        good shunt monitor read was.
+ *
+ * Without good reads, the current stays at its last value, so neither CheckShuntCurrent() nor the
+ * alert direction can be trusted.
+ * Works like CheckHeartbeats(): each good read (g_shared.shunt.new_read) restarts both timers and
+ * clears the warning.
+ * No good read for SHUNT_STALE_WARNING_MS sets the warning; it stays set until a good read.
+ * No good read for SHUNT_READ_TIMEOUT_MS sets the fault.
+ * Checked in every state. Called by FSM_Run() every pass.
+ *
+ * Side effects: sets or clears g_warning_flags.shunt_stale; may set
+ * g_fault_flags.shunt_read_timeout; restarts g_ticks.shunt_stale and g_ticks.shunt_read_timeout.
+ */
+static void CheckShuntReads(void) {
+    // A good read this pass restarts both timers
+    if (g_shared.shunt.new_read) {
+        g_ticks.shunt_stale = HAL_GetTick();
+        g_ticks.shunt_read_timeout = HAL_GetTick();
+        g_warning_flags.shunt_stale = false;
+    }
+
+    if (FSM_TimerElapsed(SHUNT_STALE_WARNING_MS, &g_ticks.shunt_stale)) {
+        g_warning_flags.shunt_stale = true;
+    }
+    if (FSM_TimerElapsed(SHUNT_READ_TIMEOUT_MS, &g_ticks.shunt_read_timeout)) {
+        g_fault_flags.shunt_read_timeout = true;
+    }
+}
+
 // --- DCDC ---
 
 /**
@@ -1000,7 +1039,7 @@ static void BlinkDebugLed(void) {
 /**
  * @brief Opens every contactor: NEG, POS, LLIM, HLIM, motor precharge, and MPPT precharge.
  *
- * Used by Reset(), Fault(), and Error_Handler() in main.c.
+ * Used by Reset(), Fault(), and HVC_SafeStop() (hvc_main.c).
  */
 void FSM_OpenAllContactors(void) {
     GPIO_Write(NEG_CTRL_GPIO_Port,      NEG_CTRL_Pin,      CONTACTOR_OPEN);

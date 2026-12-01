@@ -12,6 +12,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// Drivers
+#include "can_driver.h" // CAN_Status
+
 // Runtime
 #include "adc_runtime.h" // ADC_Values
 #include "gpio_runtime.h" // PinLevels
@@ -80,27 +83,31 @@ typedef struct {
     bool tel_heartbeat_timeout;
     bool mst_heartbeat_timeout;
     bool dist_heartbeat_timeout;
+
+    // Shunt monitor read timeout fault: no good read for SHUNT_READ_TIMEOUT_MS
+    bool shunt_read_timeout;
 } FaultFlags;
 
 /**
  * @brief Every condition the HVC reports but keeps running with, one bool each.
  *
  * A warning never changes the FSM state.
- * Unlike fault flags, a warning follows its pin: it is set while the problem is there, and cleared
- * when the pin goes back to normal or when the FSM turns its check off.
+ * Unlike fault flags, a warning follows its cause: it is set while the problem is there, and
+ * cleared when the cause goes back to normal or when the FSM turns its check off.
  * SendWarnings() sends them over CAN, one bit each in this order: adding or moving a warning
  * changes the CAN layout (see can_messages.h).
  */
 typedef struct {
     bool dcdc_dropout; // DCDC not in use while the pack is connected (DCDC_ACTIVE high)
     bool supp_dropout; // Supp battery not in use before POS closes (SUPP_ACTIVE high)
+    bool shunt_stale;  // No good shunt monitor read for SHUNT_STALE_WARNING_MS
 } WarningFlags;
 
 /**
  * @brief Values passed between the FSM and the interrupts.
  *
- * Holds what other boards send over CAN, this pass's ADC measurements, pin levels, and shunt
- * readings, and the flags the FSM sets as startup progresses to turn checks on.
+ * Holds what other boards send over CAN, this pass's ADC measurements, pin levels, shunt
+ * readings, and CAN status, and the flags the FSM sets as startup progresses to turn checks on.
  */
 typedef struct {
     // Received over CAN.
@@ -123,6 +130,7 @@ typedef struct {
     PinLevels         pins;                             // This pass's polled input pin levels
     // This pass's shunt readings. Also read by the GPIO interrupt (FSM_HvCurrentAlertCallback())
     volatile SHUNT_Values shunt;
+    CAN_Status        can;                              // This pass's CAN error state and counts
 
     // FSM bookkeeping. Written by the main loop.
     volatile bool     mst_irq_armed;                    // Read by the GPIO interrupt
@@ -155,11 +163,15 @@ typedef struct {
     uint32_t dist_heartbeat;   // Last DIST heartbeat
     uint32_t mst_heartbeat;    // Last MST heartbeat
 
+    // Shunt read timeouts. Restarted by each good shunt monitor read, in CheckShuntReads().
+    uint32_t shunt_stale;        // shunt_stale warning (also restarts every time the warning is set)
+    uint32_t shunt_read_timeout; // shunt_read_timeout fault
+
     // Periodic tasks. Run every pass, in any state.
     uint32_t can_tx;           // Periodic CAN transmit
     uint32_t shunt_read;       // Shunt current read over I2C (shunt_runtime.c)
     uint32_t shunt_current_tx; // Shunt current transmit
     uint32_t hvc_heartbeat;    // HVC heartbeat and commit hash transmit
-    uint32_t report;           // Debug output reports ([MEAS], [PINS], [HB])
+    uint32_t report;           // Debug output reports ([MEAS], [PINS], [HB], [CAN])
     uint32_t dump;             // Periodic debug output dump
 } Ticks;

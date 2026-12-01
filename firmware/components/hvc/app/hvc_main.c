@@ -18,6 +18,7 @@
 #include "adc_driver.h"
 #include "can_driver.h"
 #include "i2c_driver.h"
+#include "reset_driver.h"
 #include "uart_driver.h"
 
 // Runtime
@@ -33,6 +34,8 @@
 #include "tests.h"
 
 // Called from cube main.c: HVC_Init() once, HVC_Main() every pass.
+// HVC_SafeStop() from Error_Handler() (cube main.c) and the CPU fault handlers (cube
+// stm32f1xx_it.c).
 
 /**
  * @brief Initializes every HVC peripheral and the FSM. Call once from main.c before HVC_Main().
@@ -65,6 +68,9 @@ void HVC_Init(
     TIM_HandleTypeDef *fan_pwm_tim4,
     I2C_HandleTypeDef *shunt_i2c1,
     CAN_HandleTypeDef *can) {
+    // Reset record: first, before an I2C call overwrites it or FSM_Init() clears the reset flags
+    RESET_Init();
+
     // Drivers: start the hardware
     UART_Init(uart2);
     ADC_Init(adc1, adc_trigger_tim3);
@@ -105,8 +111,9 @@ void HVC_Init(
  *
  * Runs the FSM, or the test HVC_TEST picks in hvc_defs.h instead (TESTS_RunSelected(), tests.c).
  * With the FSM, in order: converts the ADC once into g_shared.adc, the input pins once into
- * g_shared.pins, and the shunt monitor's latest reading once into g_shared.shunt (shunt_runtime
- * reads the chip when a read is due), so the FSM and CAN use the same values all pass;
+ * g_shared.pins, the shunt monitor's latest reading once into g_shared.shunt (shunt_runtime
+ * reads the chip when a read is due), and the CAN error state and counts once into g_shared.can
+ * (CAN_GetStatus(), which also counts bus-offs), so the FSM and CAN use the same values all pass;
  * TESTS_BenchFakeInputs() (tests.c) writes the BENCH OVERRIDES' fake inputs (hvc_defs.h) over those
  * values; then the FSM runs.
  *
@@ -123,7 +130,33 @@ void HVC_Main(void) {
     g_shared.pins = GPIO_Runtime_Read(); // Read once, so the FSM uses the same levels all pass
     SHUNT_ProcessReadings();
     g_shared.shunt = SHUNT_GetValues(); // Read once, so the FSM and CAN use the same values
+    g_shared.can = CAN_GetStatus(); // Read once, so CAN and the debug output use the same values
     TESTS_BenchFakeInputs(); // Bench overrides replace this pass's inputs before the FSM runs
     FSM_Run();
 #endif // (HVC_TEST != TEST_NONE)
+}
+
+/**
+ * @brief Stops the HVC safely after an error it cannot recover from, then lets the watchdog reset
+ *        it.
+ *
+ * Called from Error_Handler() (cube main.c) and the CPU fault handlers (cube stm32f1xx_it.c).
+ * In order: turns interrupts off, opens every contactor, saves the cause in the reset record
+ * (reset_driver.c), starts the watchdog in case it is not running yet (a setup call failing before
+ * MX_IWDG_Init()), then waits. Nothing refreshes the watchdog any more, so it resets the HVC.
+ * After the reset, FSM_Init() starts in STATE_FAULT (watchdog_fired), and RESET_CAUSE_ID and the
+ * [INIT] line report the cause.
+ * Never returns.
+ *
+ * @param cause  Why the HVC is stopping.
+ * @param detail Error_Handler(): its caller's address. CPU faults: SCB->CFSR.
+ */
+void HVC_SafeStop(RESET_Cause cause, uint32_t detail) {
+    __disable_irq();
+    FSM_OpenAllContactors();
+    RESET_SaveCause(cause, detail);
+    RESET_StartWatchdog();
+
+    while (1) {
+    }
 }

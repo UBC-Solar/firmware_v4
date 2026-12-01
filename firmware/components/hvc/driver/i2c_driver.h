@@ -3,6 +3,11 @@
 #include "stm32f1xx_hal.h"
 #include "stm32f1xx_hal_i2c.h"
 
+// Longest a blocking call waits for the bus (ms), instead of forever: a stuck bus (Ex. a loose
+// harness) then fails the call, instead of hanging the main loop until the watchdog resets the HVC.
+// A shunt monitor read takes about 0.5 ms.
+#define I2C_TIMEOUT_MS 5U
+
 /**
  * @brief Identifies which read operation is in flight, used to dispatch the RxCplt callback.
  */
@@ -18,7 +23,8 @@ typedef enum {
 void I2C_Init(I2C_HandleTypeDef *_hi2c);
 
 /**
- * @brief Blocking master transmit — sends data and waits until the transfer completes.
+ * @brief Blocking master transmit — sends data and waits up to I2C_TIMEOUT_MS for it to complete.
+ *        On a failure or timeout, resets the I2C peripheral.
  * @param dev_addr 8-bit I2C device address (7-bit address shifted left by one).
  * @param data Pointer to the byte buffer to transmit.
  * @param size Number of bytes to transmit.
@@ -40,7 +46,8 @@ HAL_StatusTypeDef I2C_MasterTransmit(uint16_t dev_addr, uint8_t *data, uint16_t 
 HAL_StatusTypeDef I2C_MasterTransmit_IT(uint16_t dev_addr, uint8_t *data, uint16_t size);
 
 /**
- * @brief Blocking master receive — reads data and waits until the transfer completes.
+ * @brief Blocking master receive — reads data and waits up to I2C_TIMEOUT_MS for it to complete.
+ *        On a failure or timeout, resets the I2C peripheral.
  * @param dev_addr 8-bit I2C device address (7-bit address shifted left by one).
  * @param data Pointer to the buffer to store received bytes.
  * @param size Number of bytes to receive.
@@ -62,7 +69,8 @@ HAL_StatusTypeDef I2C_MasterReceive(uint16_t dev_addr, uint8_t *data, uint16_t s
 HAL_StatusTypeDef I2C_MasterReceive_IT(uint16_t dev_addr, uint8_t *data, uint16_t size);
 
 /**
- * @brief Blocking memory write — writes bytes to a device register and waits until done.
+ * @brief Blocking memory write — writes bytes to a device register and waits up to
+ *        I2C_TIMEOUT_MS. On a failure or timeout, resets the I2C peripheral.
  * @param dev_addr 8-bit I2C device address (7-bit address shifted left by one).
  * @param mem_addr Register address on the target device.
  * @param data Pointer to the byte buffer to write.
@@ -90,8 +98,9 @@ HAL_StatusTypeDef I2C_MemWrite_IT(
     uint16_t size);
 
 /**
- * @brief Blocking memory read — reads bytes from a device register and immediately calls the
- *        RxCplt callback.
+ * @brief Blocking memory read — reads bytes from a device register, waiting up to I2C_TIMEOUT_MS,
+ *        then calls the RxCplt callback if the read succeeded.
+ *        On a failure or timeout, resets the I2C peripheral.
  * @param dev_addr 8-bit I2C device address (7-bit address shifted left by one).
  * @param mem_addr Register address on the target device.
  * @param data Pointer to the buffer to store received bytes.

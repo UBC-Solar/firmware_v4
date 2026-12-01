@@ -80,7 +80,8 @@ void SHUNT_Init(void);
 
 /**
  * @brief Trigger a read of the VSHUNT register.
- *        SHUNT_ProcessShuntVoltage() is called automatically from the I2C RxCplt callback.
+ *        SHUNT_ProcessShuntVoltage() is called from the I2C RxCplt callback, only if the read
+ *        succeeds: a failed read leaves the last values as they were, and sets no new_read.
  */
 void SHUNT_ReadShuntVoltage(void);
 
@@ -108,6 +109,7 @@ int32_t SHUNT_GetShuntCurrent_mA(void);
 typedef struct {
     int32_t voltage_nv; // Voltage across the shunt (nV); negative = reverse current
     int32_t current_ma; // Pack current (mA); negative = reverse current (into the pack)
+    bool new_read;      // A good read since the last SHUNT_GetValues() (so, this pass)
 } SHUNT_Values;
 
 /**

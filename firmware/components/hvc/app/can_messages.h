@@ -33,6 +33,8 @@
 #define MPPT_PRECHARGE_ID           0x329U
 #define COMMIT_HASH_ID              0x32BU
 #define WARNING_ID                  0x32CU
+#define CAN_STATUS_ID               0x32DU
+#define RESET_CAUSE_ID              0x32EU // Only sent in STATE_FAULT
 #define CHARGER_CONTROL_ID          0x1806E5F4U // Extended ID, to the HK-MF-103-32 charger
 
 // ==== RX CAN IDs ====

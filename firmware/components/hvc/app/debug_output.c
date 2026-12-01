@@ -11,8 +11,10 @@
  *   [FAULT]              each fault flag once, with its cause and value (here)
  *   [WARN]               each warning flag when it turns on and off, with its cause (here)
  *   [STEP]               steps inside each state (fsm.c)
- *   [CAN]                first heartbeat of each board (here), LV requests (can_messages.c)
- *   [MEAS] [PINS] [HB]   reports: values printed every REPORT_INTERVAL_MS (here)
+ *   [CAN]                first heartbeat of each board (here), LV requests (can_messages.c), and
+ *                        the CAN status report (here)
+ *   [MEAS] [PINS] [HB]   reports: values printed every REPORT_INTERVAL_MS (here), like the
+ *                        [CAN] report
  *   [DUMP]               every value the HVC holds, as a last resort (here)
  *
  * Rules that keep the output readable:
@@ -43,6 +45,9 @@
 // Common
 #include "git_version.h" // GIT_VERSION_HASH, GIT_VERSION_DIRTY
 
+// Drivers
+#include "reset_driver.h" // RESET_GetRecord()
+
 // HVC app
 #include "fsm.h"
 #include "hvc_defs.h"
@@ -63,6 +68,8 @@ static void PrintMeasurementsReport(void);
 static void PrintPinsReport(void);
 static void PrintHeartbeatsReport(void);
 static void HeartbeatAgeText(char *text, size_t size, bool check_enabled, uint32_t last_tick);
+static void PrintCanReport(void);
+static const char *CanErrorStateText(void);
 
 // Dump
 static void StartDump(void);
@@ -70,6 +77,7 @@ static bool PrintNextDumpSection(void);
 
 // Names
 static const char *StateToString(FsmState state);
+static const char *ResetCauseToString(RESET_Cause cause);
 #endif // DEBUG
 
 // ==== Public API ====
@@ -89,7 +97,14 @@ void DEBUG_Output_Init(void) {
 #ifdef DEBUG
     PRINT_INIT("firmware %08lX%s", (unsigned long)GIT_VERSION_HASH,
                GIT_VERSION_DIRTY ? "-dirty" : "");
-    PRINT_INIT("reset cause: %s", g_fault_flags.watchdog_fired ? "watchdog" : "normal");
+    RESET_Record reset = RESET_GetRecord();
+    if (reset.cause == RESET_CAUSE_POWER_ON) {
+        PRINT_INIT("reset cause: %s", ResetCauseToString(reset.cause));
+    } else {
+        PRINT_INIT("reset cause: %s, detail 0x%08lX, in state %s, I2C call 0x%04X (0 = none)",
+                   ResetCauseToString(reset.cause), (unsigned long)reset.detail,
+                   StateToString((FsmState)reset.fsm_state), (unsigned)reset.i2c_call);
+    }
     TESTS_BenchPrintOverrides();
     PRINT_INIT("done");
 #endif // DEBUG
@@ -285,7 +300,8 @@ static void PrintFaultLines(bool in_dump) {
                      (long)g_shared.shunt.current_ma, SHUNT_REVERSE_CURRENT_A,
                      (int)g_shared.pins.hv_current_alert);
     PRINT_FAULT_LINE(dist_fault, "DIST sent a fault message");
-    PRINT_FAULT_LINE(watchdog_fired, "watchdog reset: a pass took too long");
+    PRINT_FAULT_LINE(watchdog_fired, "watchdog reset, cause: %s (details in [INIT])",
+                     ResetCauseToString(RESET_GetRecord().cause));
     PRINT_FAULT_LINE(dcdc_overtemp, "DCDC %ld mC, limit %d mC",
                      (long)g_shared.adc.dcdc_temp_mc, (int)DCDC_TEMP_MAX_MC);
 
@@ -315,6 +331,10 @@ static void PrintFaultLines(bool in_dump) {
                      HEARTBEAT_TIMEOUT_MS);
     PRINT_FAULT_LINE(dist_heartbeat_timeout, "no DIST heartbeat for %u ms",
                      HEARTBEAT_TIMEOUT_MS);
+
+    // Shunt monitor read timeout fault
+    PRINT_FAULT_LINE(shunt_read_timeout, "no good shunt monitor read for %u ms (I2C)",
+                     SHUNT_READ_TIMEOUT_MS);
 }
 
 /**
@@ -340,7 +360,7 @@ static uint32_t CountSetFlags(const volatile FaultFlags *flags) {
 /**
  * @brief Prints each warning flag when it turns on and when it turns off, with its cause.
  *
- * A warning follows its pin, so it can turn on and off many times: each change prints once.
+ * A warning follows its cause, so it can turn on and off many times: each change prints once.
  * Prints on the pass the change is first seen: a warning does not change the state, so there is
  * nothing to wait for.
  * A warning that turns on and off again between two passes is not printed.
@@ -368,6 +388,17 @@ static void PrintWarningChanges(void) {
         } else {
             PRINT_WARN("supp_dropout off: SUPP_ACTIVE low again, or the check was turned off "
                        "(POS closed)");
+        }
+    }
+
+    bool shunt_stale = g_warning_flags.shunt_stale;
+    if (shunt_stale != printed.shunt_stale) {
+        printed.shunt_stale = shunt_stale;
+        if (shunt_stale) {
+            PRINT_WARN("shunt_stale on: no good shunt monitor read for %u ms (I2C)",
+                       SHUNT_STALE_WARNING_MS);
+        } else {
+            PRINT_WARN("shunt_stale off: shunt monitor read again");
         }
     }
 }
@@ -412,11 +443,13 @@ static void PrintNextReport(void) {
     static bool measurements_due = false;
     static bool pins_due = false;
     static bool heartbeats_due = false;
+    static bool can_due = false;
 
     if (FSM_TimerElapsed(REPORT_INTERVAL_MS, &g_ticks.report)) {
         measurements_due = SHOW_MEASUREMENTS;
         pins_due = SHOW_PINS;
         heartbeats_due = SHOW_HEARTBEATS;
+        can_due = SHOW_CAN;
     }
 
     if (measurements_due) {
@@ -428,6 +461,9 @@ static void PrintNextReport(void) {
     } else if (heartbeats_due) {
         heartbeats_due = false;
         PrintHeartbeatsReport();
+    } else if (can_due) {
+        can_due = false;
+        PrintCanReport();
     }
 }
 
@@ -491,6 +527,34 @@ static void HeartbeatAgeText(char *text, size_t size, bool check_enabled, uint32
     }
 }
 
+/**
+ * @brief Prints this pass's CAN error state and error counts (g_shared.can, explained in
+ *        can_driver.h).
+ */
+static void PrintCanReport(void) {
+    PRINT_CAN("%s | TEC %u | REC %u | last error %u | bus-offs %lu | TX dropped %lu | "
+              "TX failed %lu | RX lost %lu",
+              CanErrorStateText(), (unsigned)g_shared.can.tec, (unsigned)g_shared.can.rec,
+              (unsigned)g_shared.can.last_error_code, (unsigned long)g_shared.can.bus_off_count,
+              (unsigned long)g_shared.can.tx_dropped, (unsigned long)g_shared.can.tx_failed,
+              (unsigned long)g_shared.can.rx_lost);
+}
+
+/**
+ * @brief Gets the CAN error state of this pass (g_shared.can), for debug prints.
+ *
+ * @return "bus-off", "error passive", or "error active" (normal).
+ */
+static const char *CanErrorStateText(void) {
+    if (g_shared.can.bus_off) {
+        return "bus-off";
+    }
+    if (g_shared.can.error_passive) {
+        return "error passive";
+    }
+    return "error active";
+}
+
 // --- Dump ---
 
 // Dump sections, in print order. One prints per pass.
@@ -504,6 +568,7 @@ typedef enum {
     DUMP_FSM_FLAGS,
     DUMP_TIMERS,
     DUMP_SHUNT,
+    DUMP_CAN_STATUS,
     DUMP_END,
 
     DUMP_IDLE, // Not a section: no dump running
@@ -547,8 +612,9 @@ static bool PrintNextDumpSection(void) {
             }
             break;
         case DUMP_WARNINGS:
-            PRINT_DUMP("warnings: dcdc_dropout %d, supp_dropout %d",
-                       (int)g_warning_flags.dcdc_dropout, (int)g_warning_flags.supp_dropout);
+            PRINT_DUMP("warnings: dcdc_dropout %d, supp_dropout %d, shunt_stale %d",
+                       (int)g_warning_flags.dcdc_dropout, (int)g_warning_flags.supp_dropout,
+                       (int)g_warning_flags.shunt_stale);
             break;
         case DUMP_ADC:
             PRINT_DUMP("adc: supp %ld mV, LV current %ld mA, DCDC %ld mC, motor side %ld mV, "
@@ -583,7 +649,8 @@ static bool PrintNextDumpSection(void) {
         case DUMP_TIMERS:
             PRINT_DUMP("timers (ms since each one last started): state_timeout %lu, "
                        "state_delay %lu, lv_powerup_retry %lu, fault_led %lu, debug_led %lu, "
-                       "tel_heartbeat %lu, dist_heartbeat %lu, mst_heartbeat %lu, can_tx %lu, "
+                       "tel_heartbeat %lu, dist_heartbeat %lu, mst_heartbeat %lu, "
+                       "shunt_stale %lu, shunt_read_timeout %lu, can_tx %lu, "
                        "shunt_read %lu, shunt_current_tx %lu, hvc_heartbeat %lu",
                        (unsigned long)(now_ms - g_ticks.state_timeout),
                        (unsigned long)(now_ms - g_ticks.state_delay),
@@ -593,6 +660,8 @@ static bool PrintNextDumpSection(void) {
                        (unsigned long)(now_ms - g_ticks.tel_heartbeat),
                        (unsigned long)(now_ms - g_ticks.dist_heartbeat),
                        (unsigned long)(now_ms - g_ticks.mst_heartbeat),
+                       (unsigned long)(now_ms - g_ticks.shunt_stale),
+                       (unsigned long)(now_ms - g_ticks.shunt_read_timeout),
                        (unsigned long)(now_ms - g_ticks.can_tx),
                        (unsigned long)(now_ms - g_ticks.shunt_read),
                        (unsigned long)(now_ms - g_ticks.shunt_current_tx),
@@ -601,6 +670,15 @@ static bool PrintNextDumpSection(void) {
         case DUMP_SHUNT:
             PRINT_DUMP("shunt (last read): %ld nV, %ld mA", (long)g_shared.shunt.voltage_nv,
                        (long)g_shared.shunt.current_ma);
+            break;
+        case DUMP_CAN_STATUS:
+            PRINT_DUMP("can status: %s, TEC %u, REC %u, last error %u, bus-offs %lu, "
+                       "TX dropped %lu, TX failed %lu, RX lost %lu",
+                       CanErrorStateText(), (unsigned)g_shared.can.tec,
+                       (unsigned)g_shared.can.rec, (unsigned)g_shared.can.last_error_code,
+                       (unsigned long)g_shared.can.bus_off_count,
+                       (unsigned long)g_shared.can.tx_dropped,
+                       (unsigned long)g_shared.can.tx_failed, (unsigned long)g_shared.can.rx_lost);
             break;
         case DUMP_END:
             PRINT_DUMP("end");
@@ -642,6 +720,26 @@ static const char *StateToString(FsmState state) {
         case STATE_MONITORING:           return "MONITORING";
         case STATE_FAULT:                return "FAULT";
         default:                         return "UNKNOWN";
+    }
+}
+
+/**
+ * @brief Gets the name of a reset cause, for debug prints.
+ *
+ * @param cause Cause to name.
+ * @return What the cause means, or "unknown" for any value not in RESET_Cause.
+ */
+static const char *ResetCauseToString(RESET_Cause cause) {
+    switch (cause) {
+        case RESET_CAUSE_POWER_ON:      return "power-on";
+        case RESET_CAUSE_WATCHDOG:      return "watchdog (a pass hung)";
+        case RESET_CAUSE_ERROR_HANDLER: return "Error_Handler (detail = caller address)";
+        case RESET_CAUSE_HARD_FAULT:    return "HardFault (detail = CFSR)";
+        case RESET_CAUSE_MEM_MANAGE:    return "MemManage fault (detail = CFSR)";
+        case RESET_CAUSE_BUS_FAULT:     return "BusFault (detail = CFSR)";
+        case RESET_CAUSE_USAGE_FAULT:   return "UsageFault (detail = CFSR)";
+        case RESET_CAUSE_NMI:           return "NMI";
+        default:                        return "unknown";
     }
 }
 

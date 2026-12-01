@@ -122,6 +122,21 @@
 #define IGNORE_HV_CURRENT_STM_CHECK     false  // STM's own check of the reading doesn't fault
 #define IGNORE_DCDC_TEMP                false  // DCDC over-temperature doesn't fault
 
+// --- Any override on ---
+// True if any override above is on. Sent in WARNING_ID (SendWarnings()), so an HVC flashed with
+// an override left on shows it on telemetry.
+// To add an override: add it here too.
+#define BENCH_OVERRIDES_ON                                                                    \
+    (FAKE_MST_FAULT_PIN || FAKE_MST_HEARTBEAT || FAKE_MST_PACK_VOLTAGE || IGNORE_MST_FAULT ||  \
+     FAKE_TEL_HEARTBEAT || FAKE_DIST_HEARTBEAT || FAKE_DIST_LV_POWERUP_ACK ||                  \
+     IGNORE_DIST_FAULT || IGNORE_IMD_FAULT || FAKE_PRECHARGE_VOLTAGE || IGNORE_ESTOP ||        \
+     IGNORE_HV_CURRENT_ALERT || IGNORE_HV_CURRENT_STM_CHECK || IGNORE_DCDC_TEMP)
+
+// A build without DEBUG (Release) is for the car, so it refuses to build with an override on
+#if !defined(DEBUG) && BENCH_OVERRIDES_ON
+#error "A bench override is on in a build without DEBUG: turn every FAKE_ / IGNORE_ switch off"
+#endif // !defined(DEBUG) && BENCH_OVERRIDES_ON
+
 // ==== Debug output ====
 // Controls what is printed over SWO (the debugger's trace pin, through debug_io).
 // Does not change how the board behaves.
@@ -143,11 +158,11 @@
 
 // --- For debugging (off by default) ---
 #define SHOW_STEPS                      false // [STEP]  Steps inside each state (NEG closed, ...)
-#define SHOW_CAN                        false // [CAN]   First heartbeat of each board, LV requests
+#define SHOW_CAN                        false // [CAN]   First heartbeats, LV requests, CAN status
 #define SHOW_MEASUREMENTS               false // [MEAS]  Report: ADC, pack voltage, shunt current
 #define SHOW_PINS                       false // [PINS]  Report: input pin levels
 #define SHOW_HEARTBEATS                 false // [HB]    Report: ms since each board's heartbeat
-#define REPORT_INTERVAL_MS              1000U // Time between reports ([MEAS], [PINS], [HB])
+#define REPORT_INTERVAL_MS              1000U // Time between reports ([MEAS], [PINS], [HB], [CAN])
 
 // --- Last resort ---
 // The dump prints every value the HVC holds ([DUMP]), one section per pass.
@@ -200,6 +215,11 @@
 
 // Time between shunt current reads over I2C (100 Hz). One read takes about 0.5 ms.
 #define SHUNT_READ_INTERVAL_MS          10U
+
+// No good read for this long: the current is stale, so neither fault path can be trusted.
+// Checked every pass, in every state (CheckShuntReads(), fsm.c).
+#define SHUNT_STALE_WARNING_MS          1000U // Sets the shunt_stale warning (clears on a good read)
+#define SHUNT_READ_TIMEOUT_MS           5000U // Sets the shunt_read_timeout fault
 
 // --- Fault limits (shunt monitor alert, and the STM's own check) ---
 #define SHUNT_OVERCURRENT_A             60U // Positive overcurrent limit (A)

@@ -310,5 +310,5 @@ float SocGetVoltage() { return last_predicted_V; }
 float SocGetUc() { return (state[UC]); }
 
 void SocInitSoc(void) {
-    state[SOC] = GetSocFromVoltage((int)(s_pack_voltage_v + 0.5f));
+    state[SOC] = GetSocFromVoltage((int)(s_pack_voltage_v + 0.5f)); // to ensure s_pack_voltage_v is rounded properly
 }

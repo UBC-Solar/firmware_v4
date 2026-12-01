@@ -57,6 +57,7 @@ void TasksCalculateSoc(void *argument)
 
     // TODO: Might be unsafe if load instruction was not done before calling this function
     SocInitSoc();
+    uint32_t last_soc_tick = HAL_GetTick();
 
     // Clear flag for next wait
     osEventFlagsClear(calculate_soc_flagHandle, SOC_CALCULATE_ON);
@@ -71,7 +72,21 @@ void TasksCalculateSoc(void *argument)
             osWaitForever
         );
 
-        SocPredictThenUpdate(SOC_TIME_STEP);
+        uint32_t now_tick = HAL_GetTick();
+        float time_step_s = (float)(now_tick - last_soc_tick) / 1000.0f;
+        last_soc_tick = now_tick;
+        if (time_step_s > SOC_MAX_TIME_STEP)
+        {
+            time_step_s = SOC_MAX_TIME_STEP; //clamp time values
+        }
+
+        // Stale HVC current values
+        if (CyclicDataGetPackCurrent() == NULL)
+        {
+            SocSetPackCurrent(0.0f);
+        }
+
+        SocPredictThenUpdate(time_step_s);
         uint8_t soc = (uint8_t)(SocGetSoc() * 100);
         CyclicDataSetSoc(soc);
 

@@ -13,8 +13,7 @@
 #include <stdint.h>
 
 /* DEFINES */
-#define TIME_STEP (100.0f)
-#define SOC_TIME_STEP (TIME_STEP / 1000.0f) // ms
+#define SOC_MAX_TIME_STEP (1.0f)            // s, clamps time frames so stale data is not read for a large period
 
 /* FUNCTION DECLARATIONS */
 /**

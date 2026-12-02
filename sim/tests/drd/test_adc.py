@@ -57,7 +57,7 @@ def test_mcu_health_unaffected_by_accel(shared_adc: Board):
 # test both together
 def test_inputs_tracked_independently(shared_adc: Board):
     shared_adc.wait(ms=1500)                             # Run 1500ms of simulation
-    shared_adc.adc.set(1, ADC_CH_ACCEL, raw=3000)        # Change channel raw value
+    shared_adc.adc.set(2, ADC_CH_ACCEL, raw=3000)        # Change channel raw value
     shared_adc.adc.set(1, ADC_CH_VREFINT, raw=2482)      # Vdd = 1979 mV
     shared_adc.wait(ms=2500)                             # Run 2500ms of simulation
     assert u16(shared_adc.can.sent(DIAGNOSTIC_ID)[-1]) == 3000  # Validate response

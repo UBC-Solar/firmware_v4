@@ -3,9 +3,11 @@ import pytest
 from api import Board
 
 # ADC1 channels
-ADC_CH_ACCEL = 8         
 ADC_CH_TEMPSENSOR = 16
 ADC_CH_VREFINT = 17
+
+# ADC2 channels
+ADC_CH_ACCEL = 8         
 
 DIAGNOSTIC_ID = 0x403     # every 100 ms
 MCU_HEALTH_ID = 0x402     # every 1 s
@@ -33,7 +35,7 @@ def vdd_from_raw(raw):
 @pytest.fixture
 def shared_adc(board: Board):
     """All three consumers of ADC1 get a distinct, known input."""
-    board.adc.set(1, ADC_CH_ACCEL,      raw=ACCEL_RAW)
+    board.adc.set(2, ADC_CH_ACCEL,      raw=ACCEL_RAW)
     board.adc.set(1, ADC_CH_VREFINT,    raw=VREFINT_RAW)
     board.adc.set(1, ADC_CH_TEMPSENSOR, raw=TEMP_RAW)
     return board

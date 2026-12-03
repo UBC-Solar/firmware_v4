@@ -33,11 +33,11 @@
  {
      bool     cruise_flag;     // STR byte 0 bit 1
      float    setpoint_kmh;    // STR bytes 1-2
-     float    speed_ms;        // from motor RPM
+     float    speed_kmh;        // from motor RPM
      bool     speed_stale;     // true after 2 missed RPM polls
      bool     brake_on;
-     bool     fault_or_estop;
-     uint16_t pedal_dac;       // driver pedal, to temporarily accelerate
+     //bool     fault_or_estop;
+     //uint16_t pedal_dac; driver pedal, to temporarily accelerate, Left as an MMR feature to persue later if we need it
  } CruiseInputs;
  
  typedef struct

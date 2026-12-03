@@ -24,6 +24,7 @@
 #include "gpio_driver.h"
 #include "lcd_app.h"
 #include "lcd_handler.h"
+#include "cruise_control.h"
 
 /* GLOBAL VARIABLES */
 volatile DriveStateCtx g_drive_state_ctx = {
@@ -42,6 +43,8 @@ volatile DriveStateCtx g_drive_state_ctx = {
     .velocity_mph = 0,
     .throttle_dac = 0,
 };
+
+static volatile float s_cruise_setpoint_kmh = 0.0f;
 
 /* FUNCTION DECLARATIONS */
 /**
@@ -154,6 +157,10 @@ static void ComputeNextState(DriveStateCtx *ctx)
             ctx->state = PARK;
         }
         break;
+
+    case CRUISE:
+        break;
+    
     default:
         ctx->state = PARK;
         break;
@@ -162,11 +169,45 @@ static void ComputeNextState(DriveStateCtx *ctx)
 
 static DriveStateMotorControl ComputeNextCommand(DriveStateCtx *ctx)
 {
+
+    if ((ctx->flags.cruise_on && ctx->state == FORWARD)|| ctx->state == CRUISE)
+    {
+        uint32_t* speed = CyclicDataGetSpeed();
+        bool speed_stale = (speed == NULL);
+        float speed_kmh = 0.0f;
+    
+        if (!speed_stale)
+        {
+            speed_kmh = (LcdHandlerGetSpeedUnits() == LCD_APP_KPH) ?
+                                (float)*speed
+                                : (float)*speed * 1.609344f;
+        }
+
+        CruiseInputs in = { 
+            .cruise_flag = ctx->flags.cruise_on,
+            .setpoint_kmh = s_cruise_setpoint_kmh,
+            .speed_kmh = speed_kmh,
+            .speed_stale = speed_stale,
+            .brake_on = ctx->flags.brake_on,
+        };
+
+        CruiseOutputs cruise = CruiseControlStep(&in);
+        
+        if(cruise.state == CRUISE_ACTIVE)
+        {
+            ctx->state = CRUISE;
+            return GetMotorCommand(ctx, cruise.accel_dac, cruise.regen_dac);
+        }
+
+        ctx->state = FORWARD;
+        
+    }
+
     if (ctx->flags.brake_on || (ctx->state == PARK))
     {
         return GetMotorCommand(ctx, ACCEL_DAC_OFF, REGEN_DAC_OFF);
     }
-
+    
     if (ctx->state == REVERSE)
     {
         return GetMotorCommand(ctx, ctx->throttle_dac, REGEN_DAC_OFF);
@@ -289,6 +330,8 @@ void DriveStateSteeringCanMsgHandler(uint8_t* data)
     g_drive_state_ctx.flags.regen_on = ((data[0] >> 0) & 0x01);
     g_drive_state_ctx.flags.cruise_on = ((data[0] >> 1) & 0x01);
     g_drive_state_ctx.flags.ptt_on = ((data[0] >> 6) & 0x01);
+    uint16_t setpoint = (uint16_t)(data[1] | (data[2] << 8));
+    s_cruise_setpoint_kmh = (float)setpoint;
     DiagnosticSetRegenEnabled(g_drive_state_ctx.flags.regen_on);
     GpioDriverSetPtt(g_drive_state_ctx.flags.ptt_on);
 

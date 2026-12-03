@@ -13,9 +13,6 @@
 #include <stddef.h>
 #include "debug_io.h"
 
-/* DEFINES */
-#define MS_TO_KMH 3.6f
-
 static CruiseState s_state = CRUISE_OFF;
 
 
@@ -26,24 +23,22 @@ static bool SetpointValid(float setpoint_kmh)
 
 static bool CanEngage(const CruiseInputs* in)
 {
-    float speed_kmh = in->speed_ms * MS_TO_KMH;
 
-    return (speed_kmh >= CRUISE_ENGAGE_MIN_KMH) &&
+    return (in->speed_kmh >= CRUISE_ENGAGE_MIN_KMH) &&
            !in->brake_on &&
            !in->speed_stale &&
-           !in->fault_or_estop &&
+           //!in->fault_or_estop &&
            SetpointValid(in->setpoint_kmh);
 }
 
 static bool ShouldExit(const CruiseInputs* in)
 {
-    float speed_kmh = in->speed_ms * MS_TO_KMH;
 
     return in->brake_on ||
            !in->cruise_flag ||
            in->speed_stale ||
-           in->fault_or_estop ||
-           (speed_kmh < CRUISE_EXIT_MIN_KMH) ||
+           //in->fault_or_estop ||
+           (in->speed_kmh < CRUISE_EXIT_MIN_KMH) ||
            !SetpointValid(in->setpoint_kmh);
     // TODO: pedal override?
 }

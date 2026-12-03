@@ -48,7 +48,7 @@ void CruiseControlReset(void)
     // clear the integral here, gotta do ts after looking at the PI loop
 }
 
-CruiseOutputs CruiseControlStep(const CruiseInputs* in)
+CruiseOutputs CruiseControlFSM(const CruiseInputs* in)
 {
     CruiseOutputs out = {
         .state     = s_state,

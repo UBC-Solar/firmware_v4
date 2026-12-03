@@ -52,7 +52,7 @@
   * @param in Pointer to this cycle's inputs.
   * @return Cruise state and the accel/regen DAC values to command.
   */
- CruiseOutputs CruiseControlStep(const CruiseInputs* in);
+ CruiseOutputs CruiseControlFSM(const CruiseInputs* in);
  
  /**
   * @brief Resets cruise internals.

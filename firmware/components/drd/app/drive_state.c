@@ -191,7 +191,7 @@ static DriveStateMotorControl ComputeNextCommand(DriveStateCtx *ctx)
             .brake_on = ctx->flags.brake_on,
         };
 
-        CruiseOutputs cruise = CruiseControlStep(&in);
+        CruiseOutputs cruise = CruiseControlFSM(&in);
         
         if(cruise.state == CRUISE_ACTIVE)
         {

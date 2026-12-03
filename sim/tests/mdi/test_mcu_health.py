@@ -21,7 +21,12 @@ def next_health_and_flags(board: Board):
     """The first burst after set_mcu() may have sampled old values: skip it, return the next."""
     board.can.wait_for(MDI_MCU_HEALTH_CAN_ID, within_ms=1100)
     health = board.can.wait_for(MDI_MCU_HEALTH_CAN_ID, within_ms=1100)
-    flags = board.can.wait_for(MDI_DIAGNOSTIC_FLAGS_CAN_ID, within_ms=100).data[0]
+    # 0x501 follows 0x503 within the same burst, often in the same sim step, and wait_for()
+    # only counts frames captured after it is called, so pick it out of what was already sent
+    board.wait(ms=10)
+    flags = next(
+        f for f in board.can.sent(MDI_DIAGNOSTIC_FLAGS_CAN_ID) if f.time_ms >= health.time_ms
+    ).data[0]
     vdd = int.from_bytes(health.data[0:2], "little")
     temp = int.from_bytes(health.data[2:4], "little", signed=True)
     return vdd, temp, flags

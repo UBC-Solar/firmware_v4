@@ -3,9 +3,15 @@
 #include "stm32f1xx_hal.h"
 #include "stm32f1xx_hal_i2c.h"
 
-// Longest a blocking call waits for the bus (ms), instead of forever: a stuck bus (Ex. a loose
-// harness) then fails the call, instead of hanging the main loop until the watchdog resets the HVC.
-// A shunt monitor read takes about 0.5 ms.
+// Time limits for each blocking call, so a stuck bus (Ex. a loose harness, or SDA held low) fails
+// the call quickly, instead of hanging or slowing the main loop. A shunt monitor read takes about
+// 0.5 ms.
+// Bus free: before the call, the bus must go free (the BUSY flag clear) within this time (ms).
+// It is normally free already, or within microseconds of the last call's stop condition. With the
+// 1 ms tick, the real wait is 1 to 2 ms. HAL's own check after it then passes at once (its fixed
+// 25 ms limit is never reached).
+#define I2C_BUS_FREE_TIMEOUT_MS 2U
+// Transfer: each step of the transfer itself waits at most this long (ms).
 #define I2C_TIMEOUT_MS 5U
 
 /**

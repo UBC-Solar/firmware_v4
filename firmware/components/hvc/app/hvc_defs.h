@@ -119,7 +119,8 @@
 // Ignored readings (current, DCDC temperature) are still read and sent.
 #define IGNORE_ESTOP                    false  // ESTOP pin high doesn't fault
 #define IGNORE_HV_CURRENT_ALERT         false  // Shunt monitor's alert pin doesn't fault
-#define IGNORE_HV_CURRENT_STM_CHECK     false  // STM's own check of the reading doesn't fault
+#define IGNORE_HV_CURRENT_STM_CHECK     false  // STM's own check of the reading, and the shunt
+                                               // read timeout, don't fault
 #define IGNORE_DCDC_TEMP                false  // DCDC over-temperature doesn't fault
 
 // --- Any override on ---
@@ -204,6 +205,11 @@
 #define SHUNT_MONITOR_INA237            2
 #define SHUNT_MONITOR                   SHUNT_MONITOR_INA237 // Which shunt monitor chip is fitted
 
+// Which board the shunt monitor is on. Its A1/A0 pins set its I2C address (shunt_runtime.h).
+#define SHUNT_LOCATION_HVC              1 // HVC shunt, on the HVC: A1=GND, A0=GND, address 0x40
+#define SHUNT_LOCATION_SHUNT_BOARD      2 // Shunt Board: A1=VS, A0=VS, address 0x45
+#define SHUNT_LOCATION                  SHUNT_LOCATION_SHUNT_BOARD // Which one is used
+
 // ADC range selection
 // 0 = +/-163.84 mV full scale, shunt LSB = 312.5 nV (INA228) / 5 uV (INA237)
 // 1 = +/-40.96 mV full scale, shunt LSB = 78.125 nV (INA228) / 1.25 uV (INA237)
@@ -220,6 +226,11 @@
 // Checked every pass, in every state (CheckShuntReads(), fsm.c).
 #define SHUNT_STALE_WARNING_MS          1000U // Sets the shunt_stale warning (clears on a good read)
 #define SHUNT_READ_TIMEOUT_MS           5000U // Sets the shunt_read_timeout fault
+
+// Read timeout CheckShuntReads() uses (ms): the one above, or out of reach with
+// IGNORE_HV_CURRENT_STM_CHECK (the STM's check needs good reads, so it ignores both)
+#define SHUNT_CHECK_READ_TIMEOUT_MS \
+    (IGNORE_HV_CURRENT_STM_CHECK ? UINT32_MAX : SHUNT_READ_TIMEOUT_MS)
 
 // --- Fault limits (shunt monitor alert, and the STM's own check) ---
 #define SHUNT_OVERCURRENT_A             60U // Positive overcurrent limit (A)

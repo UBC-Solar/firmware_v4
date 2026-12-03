@@ -17,10 +17,21 @@
 #endif // SHUNT_MONITOR validity check
 
 // --- I2C address ---
-// INA228/INA237 7-bit address with A1=GND, A0=GND is 0b1000000 = 0x40.
+// Picked by SHUNT_LOCATION (hvc_defs.h): the chip's A1/A0 pins set its 7-bit address.
+//   SHUNT_LOCATION_HVC (HVC shunt):           A1=GND, A0=GND is 0b1000000 = 0x40.
+//   SHUNT_LOCATION_SHUNT_BOARD (Shunt Board): A1=VS,  A0=VS  is 0b1000101 = 0x45.
 // HAL expects the 8-bit form (7-bit << 1).
 
+#if !defined(SHUNT_LOCATION) ||                                                                    \
+    (SHUNT_LOCATION != SHUNT_LOCATION_HVC && SHUNT_LOCATION != SHUNT_LOCATION_SHUNT_BOARD)
+#error "SHUNT_LOCATION must be SHUNT_LOCATION_HVC or SHUNT_LOCATION_SHUNT_BOARD"
+#endif // SHUNT_LOCATION validity check
+
+#if SHUNT_LOCATION == SHUNT_LOCATION_HVC
 #define SHUNT_I2C_ADDRESS (0x40 << 1)
+#else // (SHUNT_LOCATION == SHUNT_LOCATION_SHUNT_BOARD)
+#define SHUNT_I2C_ADDRESS (0x45 << 1)
+#endif // SHUNT_LOCATION
 
 // --- Register addresses ---
 // Table 7-3.

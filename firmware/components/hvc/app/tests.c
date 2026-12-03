@@ -1027,7 +1027,7 @@ static bool PrintHvcOverrides(void) {
     }
     if (IGNORE_HV_CURRENT_STM_CHECK) {
         any_on = true;
-        PRINT_BENCH("IGNORE_HV_CURRENT_STM_CHECK on");
+        PRINT_BENCH("IGNORE_HV_CURRENT_STM_CHECK on (also ignores the shunt read timeout)");
     }
     if (IGNORE_DCDC_TEMP) {
         any_on = true;

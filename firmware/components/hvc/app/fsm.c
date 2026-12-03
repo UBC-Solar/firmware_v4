@@ -959,7 +959,8 @@ static void CheckShuntCurrent(void) {
  * Works like CheckHeartbeats(): each good read (g_shared.shunt.new_read) restarts both timers and
  * clears the warning.
  * No good read for SHUNT_STALE_WARNING_MS sets the warning; it stays set until a good read.
- * No good read for SHUNT_READ_TIMEOUT_MS sets the fault.
+ * No good read for SHUNT_READ_TIMEOUT_MS sets the fault; IGNORE_HV_CURRENT_STM_CHECK turns the
+ * fault off (SHUNT_CHECK_READ_TIMEOUT_MS), but not the warning.
  * Checked in every state. Called by FSM_Run() every pass.
  *
  * Side effects: sets or clears g_warning_flags.shunt_stale; may set
@@ -976,7 +977,7 @@ static void CheckShuntReads(void) {
     if (FSM_TimerElapsed(SHUNT_STALE_WARNING_MS, &g_ticks.shunt_stale)) {
         g_warning_flags.shunt_stale = true;
     }
-    if (FSM_TimerElapsed(SHUNT_READ_TIMEOUT_MS, &g_ticks.shunt_read_timeout)) {
+    if (FSM_TimerElapsed(SHUNT_CHECK_READ_TIMEOUT_MS, &g_ticks.shunt_read_timeout)) {
         g_fault_flags.shunt_read_timeout = true;
     }
 }

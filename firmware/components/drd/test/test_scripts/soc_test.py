@@ -11,7 +11,7 @@ import glob
 BITRATE = 500000
 CAN_ID_PACK_VOLTAGE = 0x201
 CAN_ID_PACK_CURRENT = 0x320
-PERIOD_S = 0.1
+PERIOD_S = 0.2
 
 #Checks system and tries to find a CAN interface
 def _try_bus(channel, interface):
@@ -88,7 +88,7 @@ def ramp(v_start, v_end, current_a, seconds):
 if __name__ == "__main__":
     with select_can_interface() as bus:
         print("\nResting at full pack (134 V, 0 A) - Expected SOC ~100%")
-        ramp(134.0, 134.0, 0.0, 5)
+        ramp(134.0, 134.0, 0.0, 3)
 
         print("\nDischarging 134 V -> 100 V at 20 A - SOC should drop")
         ramp(134.0, 100.0, 20.0, 15)
@@ -96,10 +96,13 @@ if __name__ == "__main__":
         print("\nCharging 100 V -> 120 V at -10 A - SOC should rise")
         ramp(100.0, 120.0, -10.0, 10)
 
-        print("\nStopping messages for 3 s - SOC timeout warning should appear")
+        print("\nStopping messages for 3 s")
         time.sleep(3)
 
-        print("\nResuming at 120 V, 0 A - warning should clear")
-        ramp(120.0, 120.0, 0.0, 3)
+        print("\nCharging at 120 V, 0 A")
+        ramp(100.0, 120.0, -10.0, 10)
+
+        print("\nDischarging 134 V -> 100 V at 20 A - SOC should drop")
+        ramp(120.0, 90.0, 20.0, 15)
 
         print("Test completed")

@@ -46,13 +46,13 @@ typedef struct {
     volatile CAN_TxMessage_t tx_queue[CAN_TX_QUEUE_CAPACITY];
     volatile uint32_t tx_queue_push_index;
     volatile uint32_t tx_queue_pop_index;
-    volatile CAN_RxMessage_t rx_message_0x450;
 } CAN_Driver_t;
 
 /** 
  * Functions
  */
-void CAN_InitFilterList(CAN_HandleTypeDef *handle, const uint16_t *std_ids, size_t count);
+uint32_t CAN_InitFilterList(CAN_HandleTypeDef *handle, const uint16_t *std_ids, size_t count);
+void CAN_InitExtFilter(CAN_HandleTypeDef *handle, uint32_t ext_id, uint32_t filter_bank);
 void CAN_Init(CAN_HandleTypeDef *handle);
 
 void CAN_QueueTxMessage(CAN_TxMessage_t *message);

@@ -9,6 +9,7 @@
 #include "git_version.h"
 #include "mdi_driver.h"
 #include "gpio_driver.h"
+#include "mcu_health_driver.h"
 #include "rtd_driver.h"
 #include "stm32f1xx_hal_gpio.h"
 
@@ -37,6 +38,14 @@ static const CAN_TxHeaderTypeDef mdi_motor_temp_header = {
 	.IDE = CAN_ID_STD,
 	.RTR = CAN_RTR_DATA,
 	.DLC = 6
+};
+
+static const CAN_TxHeaderTypeDef mdi_mcu_health_header = {
+	.StdId = MDI_MCU_HEALTH_CAN_ID,
+	.ExtId = 0x0000,
+	.IDE = CAN_ID_STD,
+	.RTR = CAN_RTR_DATA,
+	.DLC = 4
 };
 
 static const CAN_TxHeaderTypeDef mdi_commit_hash_header = {
@@ -96,7 +105,9 @@ void DiagnosticSendCommitHash(void)
 	CanDriverSend(&mdi_commit_hash_header, data);
 }
 
-void DiagnosticSendRtdTemp(void){
+void DiagnosticSendRtdTemp(void)
+{
+	static int32_t s_last_rtd_temp_c = 0;
 	int32_t rtd_temp_c = 0;
 	RtdStatus rtd_status = RtdDriverGetTemp(&rtd_temp_c);
 	RtdFaultFlags faults = RtdDriverGetFaults();
@@ -109,6 +120,7 @@ void DiagnosticSendRtdTemp(void){
 
 	if (rtd_read_success)
 	{
+		s_last_rtd_temp_c = rtd_temp_c;
 		if (!s_diagnostic_flags.bits.mdi_motor_over_temp && rtd_temp_c >= MOTOR_OVER_TEMP_SET_C)
 		{
 			DiagnosticSetMotorOverTemp(true);
@@ -120,7 +132,7 @@ void DiagnosticSendRtdTemp(void){
 	}
 	else
 	{
-		rtd_temp_c = 0;
+		rtd_temp_c = s_last_rtd_temp_c;
 	}
 
 	uint8_t data[8];
@@ -132,6 +144,43 @@ void DiagnosticSendRtdTemp(void){
 	data[5] = (uint8_t)faults;
 
 	CanDriverSend(&mdi_motor_temp_header, data);
+}
+
+void DiagnosticSendMcuHealth(void)
+{
+	uint16_t vdd_mv = 0;
+	int16_t temp_c = 0;
+	bool mcu_read_success = (McuHealthDriverReadVddMv(&vdd_mv) == HAL_OK) &&
+	                        (McuHealthDriverReadTempC(vdd_mv, &temp_c) == HAL_OK);
+
+	s_diagnostic_flags.bits.mdi_mcu_adc_read_fail = !mcu_read_success;
+
+	if (mcu_read_success)
+	{
+		s_diagnostic_flags.bits.mdi_mcu_under_voltage = (vdd_mv < MCU_UNDER_VOLTAGE_MV);
+
+		if (!s_diagnostic_flags.bits.mdi_mcu_over_temp && temp_c >= MCU_OVER_TEMP_SET_C)
+		{
+			s_diagnostic_flags.bits.mdi_mcu_over_temp = true;
+		}
+		else if (s_diagnostic_flags.bits.mdi_mcu_over_temp && temp_c <= (MCU_OVER_TEMP_SET_C - 5)) // cancels out noise
+		{
+			s_diagnostic_flags.bits.mdi_mcu_over_temp = false;
+		}
+	}
+	else
+	{
+		vdd_mv = 0;
+		temp_c = 0;
+	}
+
+	uint8_t data[4];
+	data[0] = (uint8_t)(vdd_mv & 0xFFU);
+	data[1] = (uint8_t)((vdd_mv >> 8) & 0xFFU);
+	data[2] = (uint8_t)((uint16_t)temp_c & 0xFFU);
+	data[3] = (uint8_t)(((uint16_t)temp_c >> 8) & 0xFFU);
+
+	CanDriverSend(&mdi_mcu_health_header, data);
 }
 
 void DiagnosticSendFlags(void)

@@ -10,6 +10,7 @@
       "executable": "${command:cmake.launchTargetPath}",
       "device": "STM32F103RC",
       "interface": "swd",
+      "preLaunchTask": "CMake: build active target",
       "runToEntryPoint": "main",
       "liveWatch": {
         "enabled": true,
@@ -35,6 +36,7 @@
       "name": "ST-LINK (active ELF path)",
       "type": "stlinkgdbtarget",
       "request": "launch",
+      "preLaunchTask": "CMake: build active target",
       "deviceName": "STM32F103RCT6",
       "deviceCore": "Cortex-M3",
       "cwd": "${workspaceFolder}",
@@ -49,6 +51,7 @@
       "name": "J-LINK NO SWO (active ELF path)",
       "type": "jlinkgdbtarget",
       "request": "launch",
+      "preLaunchTask": "CMake: build active target",
       "deviceName": "STM32F103RCT6",
       "deviceCore": "Cortex-M3",
       "cwd": "${workspaceFolder}",
@@ -58,6 +61,76 @@
           "imageFileName": "${command:cmake.launchTargetPath}",
         }
       ]
+    },
+    {
+      "name": "SIL: debug test (Python)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "python": "${workspaceFolder}/sim/.venv/bin/python",
+      "windows": { "python": "${workspaceFolder}/sim/.venv/Scripts/python.exe" },
+      "cwd": "${workspaceFolder}",
+      "args": ["-c", "sim/pytest.ini", "${file}", "-k", "${input:silTest}", "--gdb", "-s"],
+      "console": "integratedTerminal",
+      "justMyCode": false,
+      "presentation": { "hidden": true }
+    },
+    {
+      "name": "SIL: Run Tests (current file, no GDB)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "python": "${workspaceFolder}/sim/.venv/bin/python",
+      "windows": { "python": "${workspaceFolder}/sim/.venv/Scripts/python.exe" },
+      "cwd": "${workspaceFolder}",
+      "args": ["-c", "sim/pytest.ini", "${file}", "-v"],
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      "presentation": { "group": "SIL", "order": 3 }
+    },
+    {
+      "name": "SIL: attach firmware (Renode)",
+      "type": "cortex-debug",
+      "request": "launch",
+      "servertype": "external",
+      "gdbTarget": "localhost:3333",
+      "cwd": "${workspaceFolder}",
+      "executable": "${workspaceFolder}/sim/.out/gdb-target.elf",
+      "overrideLaunchCommands": [],
+      "runToEntryPoint": "main",
+      "liveWatch": { "enabled": true, "samplesPerSecond": 4 },
+      "preLaunchTask": "SIL: wait for Renode GDB server",
+      "presentation": { "hidden": true }
+    },
+    {
+      "name": "Renode: debug board",
+      "type": "cortex-debug",
+      "request": "launch",
+      "servertype": "external",
+      "gdbTarget": "localhost:3333",
+      "cwd": "${workspaceFolder}",
+      "executable": "${command:cmake.launchTargetPath}",
+      "overrideLaunchCommands": [],
+      "runToEntryPoint": "main",
+      "liveWatch": { "enabled": true, "samplesPerSecond": 4 },
+      "preLaunchTask": "Renode: start board",
+      "postDebugTask": "Renode: stop",
+      "presentation": { "group": "SIL", "order": 2 }
+    }
+  ],
+  "compounds": [
+    {
+      "name": "SIL: Debug Test (current file)",
+      "configurations": ["SIL: debug test (Python)", "SIL: attach firmware (Renode)"],
+      "stopAll": true,
+      "presentation": { "group": "SIL", "order": 1 }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "silTest",
+      "type": "promptString",
+      "description": "Test to debug: its function name (or a unique part of it), e.g. test_every_rtos_task_runs"
     }
   ]
 }

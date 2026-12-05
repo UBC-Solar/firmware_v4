@@ -7,7 +7,7 @@
  *   Board-wide: CAN, heartbeats, HV current shunt, ADC, supplemental battery,
  *   LV current sensor, status LEDs.
  *   FSM, in state order: state timeouts, fans, contactors, discharge relay,
- *   precharge, DCDC.
+ *   precharge, DCDC, charging.
  */
 
 #pragma once
@@ -117,6 +117,7 @@
 #define SHOW_TESTS                      true  // [TEST]  Hardware test running, its results
 #define SHOW_STATES                     true  // [STATE] Every state change
 #define SHOW_FAULTS                     true  // [FAULT] Each fault once, with its cause and value
+#define SHOW_CHARGER                    true  // [CHRG]  Charger status frames (CHARGE_BATTERY only)
 
 // --- For debugging (off by default) ---
 #define SHOW_STEPS                      false // [STEP]  Steps inside each state (NEG closed, ...)
@@ -138,6 +139,7 @@
 // Message IDs are in can_messages.h.
 
 #define CAN_TX_INTERVAL_MS              200U // State, faults, measurements, precharge
+#define SHUNT_CURRENT_TX_INTERVAL_MS    10U  // HV shunt current read + send (100 Hz)
 #define LV_POWERUP_RETRY_MS             500U // LV power-up request resend interval
 
 // ==== Heartbeats ====
@@ -168,6 +170,13 @@
 // Shunt resistor value in nano-ohms (Thx Bryan Cady of Moment Energy!)
 #define SHUNT_RESISTANCE_NOHMS          100496
 
+// Shunt current calibration: mA = calculated mA x SHUNT_CAL_GAIN_NUM / SHUNT_CAL_GAIN_DEN + SHUNT_CAL_OFFSET_MA
+// Fitted from the Nov 14 DC load runs (0-60 A, load setpoint as reference): read ~1.2% low before.
+// The alert thresholds below still use the raw shunt voltage.
+#define SHUNT_CAL_GAIN_NUM              101204 // 1.01204
+#define SHUNT_CAL_GAIN_DEN              100000
+#define SHUNT_CAL_OFFSET_MA             (-98)
+
 // --- Fault limits (shunt monitor alert) ---
 #define SHUNT_OVERCURRENT_A             60U // Positive overcurrent limit (A)
 #define SHUNT_REVERSE_CURRENT_A         20U // Reverse current magnitude limit (A)
@@ -187,6 +196,8 @@
 
 #define SUPP_SENSE_DIVIDER_NUM          5700U  // (R13.4 + R13.5)
 #define SUPP_SENSE_DIVIDER_DEN          1000U  // R13.5
+#define LV_12V_SENSE_DIVIDER_NUM        5700U  // (R309 + R311) = 4.7k + 1k
+#define LV_12V_SENSE_DIVIDER_DEN        1000U  // R311
 #define SUPP_LOW_THRESHOLD_MV           10500U // SUPP_LOW_LED on below this supp battery voltage
 
 // ==== LV current sensor ====
@@ -254,7 +265,13 @@
 // minimum time has passed.
 
 // --- Motor and MPPT ---
-#define PRECHARGE_SENSE_SCALE           61  // HV mV = ADC mV x this (used by adc_runtime)
+// Precharge sense calibration: HV mV = ADC mV x GAIN_NUM / PRECHARGE_GAIN_DEN, per channel (each
+// side has its own HCNR201 isolation amp). Fitted from the Nov 14 rolling chassis test: HVC readings
+// vs MST pack voltage, 105-128 V, contactors closed. Assumes the ADC self-calibrates at startup
+// (HAL_ADCEx_Calibration_Start) and ADC_ERROR_BIAS = 0. Was x61 for both sides: read 6-7% low.
+#define PRECHARGE_GAIN_DEN              1000
+#define MOTOR_PRECHARGE_GAIN_NUM        63127 // 63.127 HV mV per ADC mV
+#define MPPT_PRECHARGE_GAIN_NUM         63858 // 63.858 HV mV per ADC mV
 #define PRECHARGE_PCT_OF_PACK           85U // Precharge complete at this % of MST pack voltage
 
 // --- Motor ---
@@ -268,3 +285,20 @@
 // Its thermistor temperature is checked in STATE_MONITORING.
 
 #define DCDC_TEMP_MAX_MC                80000
+
+// ==== Charging ====
+// Build variant for charging the pack from the HK-MF-103-32 charger over CAN.
+// With CHARGE_BATTERY true, STATE_MONITORING answers each charger status message
+// (CHARGER_STATUS_ID, ~every 1 s) with a charger control message (CHARGER_CONTROL_ID).
+// The charger only outputs while it keeps receiving control messages.
+// Must be false for driving. Can also be set with -DCHARGE_BATTERY=1.
+// Message IDs and layouts are in can_messages.h / can_messages.c.
+
+#ifndef CHARGE_BATTERY
+#define CHARGE_BATTERY                  false
+#endif
+
+// Charger setpoints, sent in every charger control message.
+// Multiples of 100 (the charger takes 0.1 V / 0.1 A steps; anything finer is dropped).
+#define MAX_CHARGING_VOLTAGE_MV         134400U // 32s x 4.2 V
+#define MAX_CHARGING_CURRENT_MA         13700U  // Outlet limit is 15 A (breaker trips ~15 A)

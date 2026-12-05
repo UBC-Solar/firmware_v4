@@ -48,6 +48,7 @@ static void CanAppRxCallback(CAN_comms_Rx_msg_t* CAN_comms_Rx_msg){
 		CAN_ID = CAN_comms_Rx_msg->header.StdId; // Get standard CAN ID
 	}
     // RX Functions go here
+	CanloadCalculateMessageBits(CAN_comms_Rx_msg->header.DLC, CAN_comms_Rx_msg->header.IDE);
 	RtcAppRxHandler(CAN_ID, CAN_comms_Rx_msg->data);
 	TelAppTransmitMsg(CAN_comms_Rx_msg);
 }

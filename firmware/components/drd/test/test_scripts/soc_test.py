@@ -5,13 +5,10 @@ import platform
 import os
 import glob
 
-# 0x201: uint32 pack voltage in mV, LITTLE endian, bytes 0-3
-# 0x320: int32 pack current in mA, BIG endian, bytes 0-3 (negative = charging)
 
 BITRATE = 500000
-CAN_ID_PACK_VOLTAGE = 0x201
-CAN_ID_PACK_CURRENT = 0x320
-PERIOD_S = 0.1
+CAN_ID_PACK_VOLTAGE = 0x201         # pack voltage in  mV
+CAN_ID_PACK_CURRENT = 0x320         # pacj current in mA
 
 #Checks system and tries to find a CAN interface
 def _try_bus(channel, interface):
@@ -75,31 +72,94 @@ def send_message(can_id, data, isextended_id=False):
         print(f"Message NOT sent {e}")
 
 
-def ramp(v_start, v_end, current_a, seconds):
-    # send voltage from v_start --> v_end at a fixed current, over a period of time (s).
-    steps = int(seconds / PERIOD_S)
-    for i in range(steps):
-        v = v_start + (v_end - v_start) * i / max(steps - 1, 1)
-        send_message(CAN_ID_PACK_VOLTAGE, list(struct.pack("<I", int(v * 1000))) + [0] * 4)
-        send_message(CAN_ID_PACK_CURRENT, list(struct.pack(">i", int(current_a * 1000))) + [0] * 4)
-        time.sleep(PERIOD_S)
+class SOCTest:
+    def __init__(self, bus):
+        self.bus = bus
+        self.prevswitch = 0
+
+    def run_test(self):
+        print("\nFull pack, resting")
+        self.script_send_full_soc(self.bus)
+
+        print("\nDischarging - SOC should drop")
+        self.script_send_discharging_soc(self.bus)
+
+        print("\nCharging - SOC should rise")
+        self.script_send_charging_soc(self.bus)
+
+        print("\nCurrent paused 3s - SOC timeout warning expected")
+        self.script_test_current_timeout(self.bus)
+
+        print("\nVoltage paused 3s - SOC timeout warning expected")
+        self.script_test_volt_timeout(self.bus)
+
+    def script_send_full_soc(self, can_bus):
+        """Send voltage and current signals for a full soc."""
+        current = 0
+        voltage = 130000
+
+        for _ in range(40):
+            current_ma = int(current) & 0xFFFFFFFF
+            send_message(CAN_ID_PACK_CURRENT, [(current_ma >> 24) & 0xFF, (current_ma >> 16) & 0xFF, (current_ma >> 8) & 0xFF, current_ma & 0xFF])
+            voltage_mv = int(voltage)           # bit shifting because voltage value (mv) is too big
+            send_message(CAN_ID_PACK_VOLTAGE, [voltage_mv & 0xFF, (voltage_mv >> 8) & 0xFF, (voltage_mv >> 16) & 0xFF, (voltage_mv >> 24) & 0xFF])
+            time.sleep(0.250)
+
+    def script_send_discharging_soc(self, can_bus):
+        """Send current and voltage for discharging soc."""
+        current = 20000        # note that SOC current units are mA
+        voltage = 130000        # note that SOC voltage units are mV
+        voltage_step = (voltage - 100000) / 40
+
+        for _ in range(40):
+            current_ma = int(current) & 0xFFFFFFFF
+            send_message(CAN_ID_PACK_CURRENT, [(current_ma >> 24) & 0xFF, (current_ma >> 16) & 0xFF, (current_ma >> 8) & 0xFF, current_ma & 0xFF])
+            voltage_mv = int(voltage)
+            send_message(CAN_ID_PACK_VOLTAGE, [voltage_mv & 0xFF, (voltage_mv >> 8) & 0xFF, (voltage_mv >> 16) & 0xFF, (voltage_mv >> 24) & 0xFF])
+            voltage -= voltage_step
+            time.sleep(0.250)
+
+    def script_send_charging_soc(self, can_bus):
+        """Send current and voltage for charging soc."""
+        current = -10000
+        voltage = 100000      
+        voltage_step = (voltage - 130000) / 40
+
+        for _ in range(40):
+            current_ma = int(current) & 0xFFFFFFFF 
+            send_message(CAN_ID_PACK_CURRENT, [(current_ma >> 24) & 0xFF, (current_ma >> 16) & 0xFF, (current_ma >> 8) & 0xFF, current_ma & 0xFF])
+            voltage_mv = int(voltage)
+            send_message(CAN_ID_PACK_VOLTAGE, [voltage_mv & 0xFF, (voltage_mv >> 8) & 0xFF, (voltage_mv >> 16) & 0xFF, (voltage_mv >> 24) & 0xFF])
+            voltage -= voltage_step
+            time.sleep(0.250)
+
+# NOTE ON SOC WARNING LATCHING --> TEST VOLT AND CURRENT TIMEOUT ONE AT A TIME  
+
+    def script_test_current_timeout(self, can_bus):
+        """Pause current readings for 3s. Should trigger SOC timeout"""
+        voltage = 100000
+        voltage_step = (voltage - 130000) / 12
+
+        for _ in range(12):
+            voltage_mv = int(voltage)
+            send_message(CAN_ID_PACK_VOLTAGE, [voltage_mv & 0xFF, (voltage_mv >> 8) & 0xFF, (voltage_mv >> 16) & 0xFF, (voltage_mv >> 24) & 0xFF])
+            voltage -= voltage_step
+            time.sleep(0.250)
+
+    def script_test_volt_timeout(self, can_bus):
+        """Pause voltage readings for 3s. Should trigger SOC timeout"""
+        current = 10000
+
+        for _ in range(12):
+            current_ma = int(current) & 0xFFFFFFFF  
+            send_message(CAN_ID_PACK_CURRENT, [(current_ma >> 24) & 0xFF, (current_ma >> 16) & 0xFF, (current_ma >> 8) & 0xFF, current_ma & 0xFF])
+            time.sleep(0.250)
 
 
-if __name__ == "__main__":
+if(__name__ == "__main__"):
     with select_can_interface() as bus:
-        print("\nResting at full pack (134 V, 0 A) - Expected SOC ~100%")
-        ramp(134.0, 134.0, 0.0, 5)
+        print("CAN bus initialized")
+        soc_test = SOCTest(bus)
 
-        print("\nDischarging 134 V -> 100 V at 20 A - SOC should drop")
-        ramp(134.0, 100.0, 20.0, 15)
-
-        print("\nCharging 100 V -> 120 V at -10 A - SOC should rise")
-        ramp(100.0, 120.0, -10.0, 10)
-
-        print("\nStopping messages for 3 s - SOC timeout warning should appear")
-        time.sleep(3)
-
-        print("\nResuming at 120 V, 0 A - warning should clear")
-        ramp(120.0, 120.0, 0.0, 3)
-
+        soc_test.run_test()
         print("Test completed")

@@ -25,6 +25,8 @@ static uint8_t lcd_flipped = 0;
 static uint8_t lcd_dirty_pages;
 #endif
 
+extern SPI_HandleTypeDef hspi1;
+
 void LcdDriverSetPixel(uint8_t x, uint8_t y, uint8_t colour)
 {
     if (x >= LCD_DRIVER_SCREEN_WIDTH || y >= LCD_DRIVER_SCREEN_HEIGHT)
@@ -231,6 +233,7 @@ LcdDriverDrawChar(unsigned char c, unsigned char x, unsigned char y, const unsig
 
 void LcdDriverChangeScreen()
 {
+    LcdDriverInit(&hspi1);
     lcd_dirty_pages = LCD_DRIVER_DIRTY_PAGE_CHANGE;
     LcdDriverClearBoundingBox(0, 0, LCD_DRIVER_BOTTOM_RIGHT_X, LCD_DRIVER_BOTTOM_RIGHT_Y);
     LcdDriverRefresh();

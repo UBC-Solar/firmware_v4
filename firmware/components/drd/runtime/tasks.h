@@ -13,6 +13,7 @@
 #define DIAGNOSTIC_TASK_DELAY 100
 #define IWDG_TASK_DELAY 100
 #define TIME_SINCE_STARTUP_TASK_DELAY 1000
+#define LCD_POWER_UP_DELAY_MS 1000 // wait for the LCD buck before init
 
 /* INCLUDES */
 #include "cmsis_os2.h"

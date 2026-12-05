@@ -13,6 +13,7 @@
 #define DIAGNOSTIC_TASK_DELAY 100
 #define IWDG_TASK_DELAY 100
 #define TIME_SINCE_STARTUP_TASK_DELAY 1000
+#define DRIVE_STATE_BRAKE_FLAG (1U << 0) // Flag 1 out of 30 for RTOS flags
 
 /* INCLUDES */
 #include "cmsis_os2.h"
@@ -40,6 +41,7 @@ extern osEventFlagsId_t calculate_soc_flagHandle;
 #define CALCULATE_SOC_DELAY (50)
 
 extern osEventFlagsId_t calculate_soc_flagHandle;
+extern osThreadId_t TasksDriveStateHandle;
 
 /* TASK FUNCTION PROTOTYPES */
 

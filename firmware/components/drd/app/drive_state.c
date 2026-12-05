@@ -80,11 +80,6 @@ static void ClearDriveStateFlags(DriveStateCtx *ctx);
  */
 static void ComputeNextState(DriveStateCtx *ctx);
 /**
- * @brief Handles logic when the brake is engaged.
- * @param model Pointer to the drive state model.
- */
-static void BreakOnHandler(DriveStateCtx *ctx);
-/**
  * @brief Handles logic for eco power mode.
  * @param model Pointer to the drive state model.
  */
@@ -213,36 +208,9 @@ static uint8_t UpdateMotorCommandFlags(DriveStateCtx *ctx)
     return flags;
 }
 
-void DriveStateInterruptHandler(uint16_t toggle)
-{
-    volatile DriveStateCtx *v_ctx = &g_drive_state_ctx;
-    DriveStateCtx *ctx = (DriveStateCtx *)v_ctx;
+void DriveStateRequestNextState(void) { g_drive_state_ctx.flags.next_state_request = true; }
 
-    ToggleLedPin(DEBUG_LED0_PORT, DEBUG_LED0_PIN);
-
-    switch (toggle)
-    {
-    case BRAKE_INPUT_PIN:
-        BreakOnHandler(ctx);
-        break;
-
-    case DRIVE_NEXT_PIN:
-        ctx->flags.next_state_request = true;
-        break;
-
-    case DRIVE_PREV_PIN:
-        ctx->flags.prev_state_request = true;
-        break;
-    }
-}
-
-static void BreakOnHandler(DriveStateCtx *ctx)
-{
-    ctx->flags.brake_on = true;
-    DriveStateMotorControl motor_command = GetMotorCommand(ctx, ACCEL_DAC_OFF, REGEN_DAC_OFF);
-    MotorCommandPackAndSend(&motor_command, true);
-    SetBrakeLedPin(BRAKE_LED_PORT, BRAKE_LED_PIN, 1);
-}
+void DriveStateRequestPrevState(void) { g_drive_state_ctx.flags.prev_state_request = true; }
 
 static void EcoPowerHandler(DriveStateCtx *ctx)
 {

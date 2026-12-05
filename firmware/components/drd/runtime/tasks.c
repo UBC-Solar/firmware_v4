@@ -27,18 +27,11 @@ void TasksDriveState(void* argument)
 {
     (void)argument; // Unused parameter
 
-    uint32_t motor_controller_count = 0;
-
     for (;;)
     {
-        if ((motor_controller_count % 4) == 0) {
-            MotorControlQueryData(); // Motor controller transmit
-        }
-
-        osDelay(DRIVE_STATE_FSM_DELAY);
+        // Wait for an interrupt flag or sleep for 25ms
+        osThreadFlagsWait(DRIVE_STATE_BRAKE_FLAG, osFlagsWaitAny, DRIVE_STATE_FSM_DELAY);
         DriveStateFsmHandler();
-
-        motor_controller_count++;
     }
 }
 
@@ -125,6 +118,7 @@ void TasksDiagnostic(void *argument)
     for (;;)
     {
         DiagnosticTransmit(false);
+        MotorControlQueryData(); // Mitsuba replies on a 100 ms cycle; request no faster than that
         osDelay(DIAGNOSTIC_TASK_DELAY);
     }
 }

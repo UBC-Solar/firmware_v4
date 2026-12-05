@@ -12,6 +12,7 @@
 /*	Includes	*/
 #include "CAN_comms.h"
 #include "can_driver.h"
+#include "git_version.h"
 #include "diagnostic.h"
 #include "lcd_handler.h"
 #include "drive_state.h"
@@ -53,6 +54,7 @@ void DiagnosticSetThrottleADCMismatch(bool mismatch){
 
 void DiagnosticSetWatchdogReset(bool reset){
     g_diagnostics.flags.watchdog_reset = reset;
+    LcdHandlerSetDrdWatchdogReset(reset);
 }
 
 void DiagnosticSetMotorCommFault(bool fault){
@@ -61,34 +63,42 @@ void DiagnosticSetMotorCommFault(bool fault){
 
 void DiagnosticSetMcuOvertemp(bool fault){
     g_diagnostics.flags.mcu_overtemp_fault = fault;
+    LcdHandlerSetDrdMcuOvertemp(fault);
 }   
 
 void DiagnosticSetMcuUnderVolt(bool fault){
     g_diagnostics.flags.mcu_undervolt_fault = fault;
+    LcdHandlerSetDrdMcuUndervolt(fault);
 }   
 
 void DiagnosticSetSpeedTimeout(bool timeout){
     g_diagnostics.cyclic_flags.speed_timeout = timeout;
+    LcdHandlerSetDrdSpeedTimeoutWarning(timeout);
 }
 
 void DiagnosticSetDriveStateTimeout(bool timeout){
     g_diagnostics.cyclic_flags.drive_state_timeout = timeout;
+    LcdHandlerSetDrdDriveStateTimeoutWarning(timeout);
 }
 
 void DiagnosticSetSocTimeout(bool timeout){
     g_diagnostics.cyclic_flags.soc_timeout = timeout;
+    LcdHandlerSetDrdSocTimeoutWarning(timeout);
 }
 
 void DiagnosticSetVoltageTimeout(bool timeout){
     g_diagnostics.cyclic_flags.voltage_timeout = timeout;
+    LcdHandlerSetDrdPackVoltageTimeoutWarning(timeout);
 }
 
 void DiagnosticSetCurrentTimeout(bool timeout){
     g_diagnostics.cyclic_flags.current_timeout = timeout;
+    LcdHandlerSetDrdCurrentTimeoutWarning(timeout);
 }
 
 void DiagnosticSetAccelTimeout(bool timeout){
     g_diagnostics.cyclic_flags.accel_timeout = timeout;
+    LcdHandlerSetDrdAccelTimeoutWarning(timeout);
 }
 
 void DiagnosticTimeSinceBootup()
@@ -103,6 +113,15 @@ void DiagnosticTimeSinceBootup()
     };
     GpioDriverToggleDebugLed();
     CAN_comms_Add_Tx_message(&time_since_bootup_can_tx);
+}
+
+void DiagnosticSendCommitHash()
+{
+    CAN_comms_Tx_msg_t commit_hash_can_tx = {
+        .header = commit_hash_can_header,
+    };
+    GitVersionPackCan(commit_hash_can_tx.data);
+    CAN_comms_Add_Tx_message(&commit_hash_can_tx);
 }
 
 void DiagnosticTransmit(bool from_ISR)
@@ -142,6 +161,8 @@ void DiagnosticMcuHealth() {
         .data[1] = (uint8_t)((vdd_mv >> 8) & 0xFFU),
         .data[2] = (uint8_t)((uint16_t)temp_c & 0xFFU),
         .data[3] = (uint8_t)(((uint16_t)temp_c >> 8) & 0xFFU),
+        .data[4] = CAN_comms_get_tec(),
+        .data[5] = CAN_comms_get_rec()
     };
     CAN_comms_Add_Tx_message(&msg);
 }

@@ -45,6 +45,8 @@
 #define CANLOAD_DATA_LENGTH                        1
 #define CANLOAD_MSG_ID                             0x763
 
+#define COMMIT_HASH_CAN_ID                         0x75C
+
 /* CAN IDs from other boards that TEL receives or forwards */
 #define RTC_TIMESTAMP_MSG_ID            0x300
 
@@ -59,7 +61,14 @@
 
 #define DRD_MOTOR_COMMAND_ID                0x401
 
-#define ECU_STATUS_ID                       0x450
+/* Commit hash each board's firmware was built from (payload in common/git_version/git_version.h) */
+#define MST_COMMIT_HASH_ID                  0x204
+#define HVC_COMMIT_HASH_ID                  0x32B
+#define DIST_COMMIT_HASH_ID                 0x3A5
+#define DRD_COMMIT_HASH_ID                  0x405
+#define MDI_COMMIT_HASH_ID                  0x504
+#define STR_COMMIT_HASH_ID                  0x583
+
 #define BMS_FAULTS_ID                       0x622
 #define BMS_VOLTAGE_SUMMARY_VOLTAGE_ID      0x623
 #define BMS_PACK_HEALTH_ID                  0x624
@@ -97,12 +106,13 @@
 
 #define OBC_STATUS_ID                       0x18FF50E5
 
-#define TEL_HEALTH_CAN_DATA_LENGTH                 4
+#define TEL_HEALTH_CAN_DATA_LENGTH                 6
 #define TEL_HEALTH_CAN_ID                          0x764      
 
 /* CAN Message Headers */
 extern const CAN_TxHeaderTypeDef time_since_bootup_can_header;
 extern const CAN_TxHeaderTypeDef tel_flags_can_header;
+extern const CAN_TxHeaderTypeDef commit_hash_can_header;
 extern const CAN_TxHeaderTypeDef CANLOAD_busload;
 extern const CAN_TxHeaderTypeDef tel_health_can_header;
 

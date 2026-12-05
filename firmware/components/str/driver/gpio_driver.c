@@ -27,8 +27,10 @@ void GPIOInitState(void)
 {
     gpio_pin_state.regen_en = (HAL_GPIO_ReadPin(REGEN_GPIO_Port, REGEN_Pin) == GPIO_ACTIVE_STATE);
 
-    gpio_pin_state.lights_state.rts_en = (HAL_GPIO_ReadPin(RTS_IN_GPIO_Port, RTS_IN_Pin) == GPIO_PIN_RESET);
-    gpio_pin_state.lights_state.lts_en = (HAL_GPIO_ReadPin(LTS_IN_GPIO_Port, LTS_IN_Pin) == GPIO_PIN_RESET);
+    gpio_pin_state.lights_state.lts_en = (HAL_GPIO_ReadPin(RTS_IN_GPIO_Port, RTS_IN_Pin) == GPIO_PIN_RESET);
+    gpio_pin_state.lights_state.rts_en = (HAL_GPIO_ReadPin(LTS_IN_GPIO_Port, LTS_IN_Pin) == GPIO_PIN_RESET);
+
+    gpio_pin_state.ptt_en = (HAL_GPIO_ReadPin(PTT_MCU_GPIO_Port, PTT_MCU_Pin) == GPIO_PIN_RESET);
 }
 
 /* PRIVATE FUNCTIONS */
@@ -37,11 +39,11 @@ static void HandleLightsInterrupt(uint16_t GPIO_Pin)
     switch (GPIO_Pin)
     {
         // switched in hardware, corrected in code
-        case RTS_IN_Pin:
+        case RTS_IN_Pin:    // LTS
             gpio_pin_state.lights_state.lts_en = !gpio_pin_state.lights_state.lts_en;
             break;
 
-        case LTS_IN_Pin:
+        case LTS_IN_Pin:    // RTS
             gpio_pin_state.lights_state.rts_en = !gpio_pin_state.lights_state.rts_en;
             break;
 
@@ -63,7 +65,7 @@ static void HandleButtonInterrupt(uint16_t GPIO_Pin)
             break;
 
         case PTT_MCU_Pin:
-            gpio_pin_state.ptt_en = !gpio_pin_state.ptt_en;
+            gpio_pin_state.ptt_en = (HAL_GPIO_ReadPin(PTT_MCU_GPIO_Port, PTT_MCU_Pin) == GPIO_PIN_RESET);
             break;
 
         default:

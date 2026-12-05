@@ -17,6 +17,7 @@
 // Drivers
 #include "adc_driver.h"
 #include "can_driver.h"
+#include "reset_record.h"
 #include "i2c_driver.h"
 #include "uart_driver.h"
 
@@ -113,6 +114,7 @@ void HVC_Init(
  * starts it in STATE_FAULT.
  */
 void HVC_Main(void) {
+    RESET_RECORD_Breadcrumb((uint8_t)g_state); // Where the HVC was, if a watchdog reset follows
 #if (HVC_TEST != TEST_NONE)
     TESTS_RunSelected(); // Runs the test HVC_TEST picks, instead of the FSM
 #else // (HVC_TEST == TEST_NONE)

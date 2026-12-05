@@ -22,6 +22,7 @@
 #include "stm32f1xx_it.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "reset_record.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -88,6 +89,8 @@ void NMI_Handler(void)
 void HardFault_Handler(void)
 {
   /* USER CODE BEGIN HardFault_IRQn 0 */
+  // Fault status: printed after the watchdog reset this hang causes (reset_record.c)
+  RESET_RECORD_Set(RESET_RECORD_HARDFAULT, 0, SCB->CFSR, SCB->HFSR, SCB->BFAR, SCB->MMFAR);
 
   /* USER CODE END HardFault_IRQn 0 */
   while (1)

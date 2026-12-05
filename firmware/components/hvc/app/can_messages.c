@@ -95,6 +95,7 @@ static void SendHeartbeat(void) {
     tx_message.data[3] = (heartbeat_count)       & 0xFF;
 
     CAN_QueueTxMessage(&tx_message);
+    DEBUG_Output_Heartbeat(heartbeat_count); // Same beat over SWO, so a live HVC is visible there
     heartbeat_count++;
 }
 

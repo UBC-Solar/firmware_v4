@@ -5,6 +5,7 @@
 #include "main.h"
 #include "stm32f1xx_hal_def.h"
 #include "debug_io.h"
+#include "reset_record.h"
 #include <stdint.h>
 
 CAN_Driver_t CAN_driver;
@@ -25,6 +26,9 @@ static void tryTransmitFromQueue() {
         &mailbox);
 
     if (HAL_OK != canStatus) {
+        RESET_RECORD_Set(RESET_RECORD_CAN_TX_ADD_FAILED, (uint32_t)__builtin_return_address(0),
+                         (uint32_t)canStatus, CAN_driver.can_handle->ErrorCode,
+                         CAN_driver.can_handle->Instance->ESR, CAN_driver.can_handle->Instance->TSR);
         Error_Handler();
     }
     CAN_driver.tx_queue_pop_index = (CAN_driver.tx_queue_pop_index + 1U) % CAN_TX_QUEUE_CAPACITY;
@@ -47,6 +51,10 @@ void CAN_QueueTxMessage(CAN_TxMessage_t *message) {
 
     // Check if there is space in queue
     if (next_push_index == CAN_driver.tx_queue_pop_index) {
+        // ESR shows why the queue is not draining: TEC/REC error counters, bus-off, last error code
+        RESET_RECORD_Set(RESET_RECORD_CAN_TX_QUEUE_FULL, (uint32_t)__builtin_return_address(0),
+                         CAN_driver.tx_queue_push_index, CAN_driver.tx_queue_pop_index,
+                         CAN_driver.can_handle->Instance->ESR, CAN_driver.can_handle->Instance->TSR);
         Error_Handler();
     }
 

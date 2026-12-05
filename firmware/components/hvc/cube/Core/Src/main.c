@@ -29,9 +29,11 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "debug_io.h"
 
 #include "hvc_main.h"
 #include "fsm.h"
+#include "reset_record.h"
 
 /* USER CODE END Includes */
 
@@ -92,6 +94,8 @@ int main(void)
 
   /* USER CODE BEGIN SysInit */
   __HAL_DBGMCU_FREEZE_IWDG();
+  DEBUG_IO_Init(SystemCoreClock, 2000000); // SWO on from boot, 2 MHz
+  RESET_RECORD_Init(); // Before any MX_*_Init(): they can call Error_Handler()
   /* USER CODE END SysInit */
 
   /* Initialize all configured peripherals */
@@ -184,6 +188,8 @@ void Error_Handler(void)
 {
   /* USER CODE BEGIN Error_Handler_Debug */
     /* User can add his own implementation to report the HAL error return state */
+    // Who called: printed after the watchdog reset this hang causes (reset_record.c)
+    RESET_RECORD_Set(RESET_RECORD_ERROR_HANDLER, (uint32_t)__builtin_return_address(0), 0, 0, 0, 0);
     __disable_irq();
     FSM_OpenAllContactors();
     while (1)

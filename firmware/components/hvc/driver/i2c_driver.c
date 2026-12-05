@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "debug_io.h"
+#include "reset_record.h"
 #include "stm32f1xx_hal_def.h"
 #include "stm32f1xx_hal_i2c.h"
 #include "uart_driver.h"
@@ -39,7 +40,11 @@ HAL_StatusTypeDef I2C_MasterTransmit(uint16_t dev_addr, uint8_t *data, uint16_t 
         return HAL_I2C_GetState(hi2c);
     }
 
-    return HAL_I2C_Master_Transmit(hi2c, dev_addr, data, size, HAL_MAX_DELAY);
+    RESET_RECORD_I2cBegin(RESET_RECORD_I2C_TRANSMIT, dev_addr, 0U, size,
+                          (uint32_t)__builtin_return_address(0));
+    HAL_StatusTypeDef status = HAL_I2C_Master_Transmit(hi2c, dev_addr, data, size, HAL_MAX_DELAY);
+    RESET_RECORD_I2cEnd((uint32_t)status, HAL_I2C_GetError(hi2c));
+    return status;
 }
 
 /**
@@ -77,7 +82,11 @@ HAL_StatusTypeDef I2C_MasterReceive(uint16_t dev_addr, uint8_t *data, uint16_t s
         return HAL_I2C_GetState(hi2c);
     }
 
-    return HAL_I2C_Master_Receive(hi2c, dev_addr, data, size, HAL_MAX_DELAY);
+    RESET_RECORD_I2cBegin(RESET_RECORD_I2C_RECEIVE, dev_addr, 0U, size,
+                          (uint32_t)__builtin_return_address(0));
+    HAL_StatusTypeDef status = HAL_I2C_Master_Receive(hi2c, dev_addr, data, size, HAL_MAX_DELAY);
+    RESET_RECORD_I2cEnd((uint32_t)status, HAL_I2C_GetError(hi2c));
+    return status;
 }
 
 /**
@@ -116,8 +125,12 @@ HAL_StatusTypeDef I2C_MemWrite(uint16_t dev_addr, uint16_t mem_addr, uint8_t *da
         return HAL_I2C_GetState(hi2c);
     }
 
-    return HAL_I2C_Mem_Write(
+    RESET_RECORD_I2cBegin(RESET_RECORD_I2C_MEM_WRITE, dev_addr, mem_addr, size,
+                          (uint32_t)__builtin_return_address(0));
+    HAL_StatusTypeDef status = HAL_I2C_Mem_Write(
         hi2c, dev_addr, mem_addr, I2C_MEMADD_SIZE_8BIT, data, size, HAL_MAX_DELAY);
+    RESET_RECORD_I2cEnd((uint32_t)status, HAL_I2C_GetError(hi2c));
+    return status;
 }
 
 /**
@@ -170,8 +183,11 @@ HAL_StatusTypeDef I2C_MemRead(
 
     current_i2c_read_state = state;
 
+    RESET_RECORD_I2cBegin(RESET_RECORD_I2C_MEM_READ, dev_addr, mem_addr, size,
+                          (uint32_t)__builtin_return_address(0));
     HAL_StatusTypeDef status = HAL_I2C_Mem_Read(
         hi2c, dev_addr, mem_addr, I2C_MEMADD_SIZE_8BIT, data, size, HAL_MAX_DELAY);
+    RESET_RECORD_I2cEnd((uint32_t)status, HAL_I2C_GetError(hi2c));
 
     HAL_I2C_MemRxCpltCallback(hi2c); // Manually call the callback since we're doing a blocking read
 

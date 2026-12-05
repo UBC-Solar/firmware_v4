@@ -1,6 +1,18 @@
 #ifndef DEBUG_IO_H
 #define DEBUG_IO_H
 
+#include <stdint.h>
+
+/**
+ * @brief Turns on SWO output (ITM port 0) from the firmware. Call once, right after the system
+ *      clock is configured. Without it, output only appears after a debugger/viewer sets up SWO,
+ *      and stops after every power cycle. Does nothing unless DEBUG is defined.
+ *
+ * @param cpu_hz Core clock in Hz (SystemCoreClock).
+ * @param swo_hz SWO bit rate in Hz; the viewer must use the same (e.g. 2000000).
+ */
+void DEBUG_IO_Init(uint32_t cpu_hz, uint32_t swo_hz);
+
 
 /**
  * @brief Implementation of debug printf output

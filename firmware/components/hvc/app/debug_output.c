@@ -44,6 +44,8 @@
 
 // Runtime
 #include "shunt_runtime.h"
+#include "reset_record.h"
+#include "can_driver.h" // CAN_TX_QUEUE_CAPACITY
 
 // HVC app
 #include "fsm.h"
@@ -71,6 +73,7 @@ static bool PrintNextDumpSection(void);
 
 // Names
 static const char *StateToString(FsmState state);
+static void PrintResetRecord(void);
 #endif // DEBUG
 
 // ==== Public API ====
@@ -91,6 +94,7 @@ void DEBUG_Output_Init(void) {
     PRINT_INIT("firmware %08lX%s", (unsigned long)GIT_VERSION_HASH,
                GIT_VERSION_DIRTY ? "-dirty" : "");
     PRINT_INIT("reset cause: %s", g_fault_flags.watchdog_fired ? "watchdog" : "normal");
+    PrintResetRecord();
     TESTS_BenchPrintOverrides();
     PRINT_INIT("done");
 #endif // DEBUG
@@ -605,3 +609,96 @@ static const char *StateToString(FsmState state) {
 }
 
 #endif // DEBUG
+
+/**
+ * @brief Prints one [HEART] line for each HVC CAN heartbeat, so SWO shows the HVC is alive.
+ *
+ * Called from SendHeartbeat() (can_messages.c), every HVC_HEARTBEAT_INTERVAL_MS.
+ * Prints the same counter the CAN heartbeat carries, the uptime, and the current state.
+ *
+ * @param count The heartbeat counter just sent on CAN.
+ */
+void DEBUG_Output_Heartbeat(uint32_t count) {
+    PRINT_HEART("#%lu  %lu ms  %s", (unsigned long)count, (unsigned long)HAL_GetTick(),
+               StateToString(g_state));
+}
+
+/**
+ * @brief Prints why the last boot ended, from the record that survived the reset (reset_record.c).
+ *
+ * Prints nothing after a power-on (no record). After a reset, prints where the main loop last was;
+ * if an error path recorded a cause before hanging (Error_Handler(), CAN TX queue full, HardFault),
+ * prints that cause and its details. A watchdog reset with no cause means a pass took too long.
+ * Code addresses: arm-none-eabi-addr2line -f -e build/Debug/hvc.elf <addr>
+ */
+static void PrintResetRecord(void) {
+    const ResetRecord *rec = RESET_RECORD_GetPrevious();
+    if (rec == NULL) {
+        return;
+    }
+
+    PRINT_INIT("last boot: %lu passes, last pass at %lu ms in %s", (unsigned long)rec->passes,
+               (unsigned long)rec->last_tick, StateToString((FsmState)rec->last_state));
+
+    PRINT_INIT("last boot I2C: %lu blocking transfers, %lu failed%s", (unsigned long)rec->i2c_transfers,
+               (unsigned long)rec->i2c_errors, rec->i2c_errors ? ":" : "");
+    if (rec->i2c_errors) {
+        PRINT_INIT("  last failure at %lu ms, HAL I2C ErrorCode 0x%08lX",
+                   (unsigned long)rec->i2c_last_error_tick, (unsigned long)rec->i2c_last_error);
+    }
+
+    switch (rec->cause) {
+        case RESET_RECORD_NONE:
+            if (!g_fault_flags.watchdog_fired) {
+                break;
+            }
+            if (rec->i2c_op != RESET_RECORD_I2C_NONE) {
+                static const char *const op_names[] = {"none", "Transmit", "Receive", "MemWrite",
+                                                       "MemRead"};
+                const char *op = (rec->i2c_op < 5U) ? op_names[rec->i2c_op] : "?";
+                PRINT_INIT("last boot ended: watchdog while stuck in I2C %s%s", op,
+                           rec->i2c_in_isr ? " (from an interrupt)" : "");
+                PRINT_INIT("  dev 0x%02X reg 0x%02X, %u bytes, started at %lu ms, caller 0x%08lX",
+                           (unsigned)rec->i2c_dev, (unsigned)rec->i2c_reg, (unsigned)rec->i2c_size,
+                           (unsigned long)rec->i2c_start_tick, (unsigned long)rec->i2c_caller);
+            } else {
+                PRINT_INIT("last boot ended: no error recorded and not in I2C, so a pass took too "
+                           "long");
+            }
+            break;
+        case RESET_RECORD_ERROR_HANDLER:
+            PRINT_INIT("last boot ended: Error_Handler() at %lu ms, called from 0x%08lX",
+                       (unsigned long)rec->cause_tick, (unsigned long)rec->caller_addr);
+            break;
+        case RESET_RECORD_CAN_TX_QUEUE_FULL:
+            PRINT_INIT("last boot ended: CAN TX queue full at %lu ms, caller 0x%08lX",
+                       (unsigned long)rec->cause_tick, (unsigned long)rec->caller_addr);
+            PRINT_INIT("  queue push %lu pop %lu (capacity %u)", (unsigned long)rec->detail[0],
+                       (unsigned long)rec->detail[1], (unsigned)CAN_TX_QUEUE_CAPACITY);
+            // ESR: TEC bits 23:16, REC 31:24, LEC 6:4, BOFF bit 2, EPVF bit 1, EWGF bit 0
+            PRINT_INIT("  CAN ESR 0x%08lX: TEC %lu REC %lu%s%s, last error code %lu; TSR 0x%08lX",
+                       (unsigned long)rec->detail[2], (unsigned long)((rec->detail[2] >> 16) & 0xFFU),
+                       (unsigned long)((rec->detail[2] >> 24) & 0xFFU),
+                       (rec->detail[2] & CAN_ESR_BOFF) ? ", BUS-OFF" : "",
+                       (rec->detail[2] & CAN_ESR_EPVF) ? ", error passive" : "",
+                       (unsigned long)((rec->detail[2] >> 4) & 0x7U), (unsigned long)rec->detail[3]);
+            break;
+        case RESET_RECORD_CAN_TX_ADD_FAILED:
+            PRINT_INIT("last boot ended: HAL_CAN_AddTxMessage() failed at %lu ms (HAL %lu, "
+                       "ErrorCode 0x%08lX, ESR 0x%08lX, TSR 0x%08lX)",
+                       (unsigned long)rec->cause_tick, (unsigned long)rec->detail[0],
+                       (unsigned long)rec->detail[1], (unsigned long)rec->detail[2],
+                       (unsigned long)rec->detail[3]);
+            break;
+        case RESET_RECORD_HARDFAULT:
+            PRINT_INIT("last boot ended: HardFault at %lu ms (CFSR 0x%08lX HFSR 0x%08lX "
+                       "BFAR 0x%08lX MMFAR 0x%08lX)",
+                       (unsigned long)rec->cause_tick, (unsigned long)rec->detail[0],
+                       (unsigned long)rec->detail[1], (unsigned long)rec->detail[2],
+                       (unsigned long)rec->detail[3]);
+            break;
+        default:
+            PRINT_INIT("last boot ended: unknown cause %lu", (unsigned long)rec->cause);
+            break;
+    }
+}

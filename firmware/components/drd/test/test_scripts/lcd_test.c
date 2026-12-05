@@ -22,7 +22,7 @@ static uint8_t g_lcdtest_soc = 0;
 static uint8_t g_lcdtest_faultcount = 0;
 static uint8_t g_lcdtest_warningcount = 0;
 static uint8_t g_lcdtest_temperature = 0;
-static int16_t g_lcd_pack_current = -3000;
+static int32_t g_lcd_pack_current = -3000000; 
 
 
 void LcdTestInit(){
@@ -44,13 +44,13 @@ void LcdTestDebugPage(void)
     CyclicDataSetSpeed(g_lcdtest_speed);
     CyclicDataSetSoc(g_lcdtest_soc);
     CyclicDataSetPackCurrent(g_lcd_pack_current);
-    CyclicDataSetPackVoltage(1);
+    CyclicDataSetPackVoltage(1000); 
 
     g_lcdtest_speed = (g_lcdtest_speed % 101) + 1;
     g_lcdtest_soc = (g_lcdtest_soc % 101) + 1;
-    g_lcd_pack_current += 100;
-    if(g_lcd_pack_current >= 5400){
-        g_lcd_pack_current = -3000;
+    g_lcd_pack_current += 100000;
+    if(g_lcd_pack_current >= 5400000){
+        g_lcd_pack_current = -3000000;
     }
 }
 

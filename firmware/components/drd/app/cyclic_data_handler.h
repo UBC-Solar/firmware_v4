@@ -20,8 +20,8 @@
 
 /* CYCLIC DATA DRIVE DATA SETTERS */
 void CyclicDataSetSpeed(uint32_t speed);
-void CyclicDataSetPackCurrent(int16_t current);
-void CyclicDataSetPackVoltage(uint16_t voltage);
+void CyclicDataSetPackCurrent(int32_t current_ma);
+void CyclicDataSetPackVoltage(uint32_t voltage_mv);
 void CyclicDataSetDriveState(uint8_t state);
 void CyclicDataSetSoc(uint8_t soc);
 
@@ -37,8 +37,8 @@ void CyclicDataSetMtrThermTemperature(uint8_t temperature);
 
 /* CYCLIC DATA DRIVE DATA GETTERS */
 uint32_t* CyclicDataGetSpeed(void);
-int16_t* CyclicDataGetPackCurrent(void);
-uint16_t* CyclicDataGetPackVoltage(void);
+int32_t* CyclicDataGetPackCurrent(void);
+uint32_t* CyclicDataGetPackVoltage(void);
 uint8_t* CyclicDataGetDriveState(void);
 uint8_t* CyclicDataGetSoc(void);
 

@@ -28,8 +28,8 @@ typedef struct
 {
     volatile uint32_t* speed;
     volatile uint8_t speed_units;
-    volatile int16_t* pack_current;
-    volatile uint16_t* pack_voltage;
+    volatile int32_t* pack_current;  // mA
+    volatile uint32_t* pack_voltage; // mV
     volatile uint8_t* drive_state;
     volatile uint8_t* soc;
     volatile uint8_t drive_mode;

@@ -84,8 +84,8 @@ Call the `LcdAppDisplaySocDrivePage(soc)` or `LcdAppDisplaySocDrivePage(soc)` fu
 
 ### Displaying the Pack Power
 Call the `LcdAppDisplayPowerBar(pack_current, pack_voltage)` function with the following parameters
-* `pack_current`: The current you want to display. This is a `float` type
-* `pack_voltage`: The voltage you want to display. This is a `float` type
+* `pack_current`: The current you want to display (mA). This is an `int32_t` type
+* `pack_voltage`: The voltage you want to display (mV). This is a `uint32_t` type.
 
 The intention is to take these values directly from the CAN message and input them into this function.
 * Note: We use **`-3000W`** as the minimum power and **`+5400W`** as the maximum power. This is to ensure the bar is always displayed correctly. The calculated power will be normalized to this range.

@@ -25,7 +25,8 @@ void McuHealthDriverInit(void);
 /**
  * @brief Reads the MCU supply voltage (3.3 V rail)
  * @param vdd_mv Output supply voltage in millivolts. Only written on HAL_OK.
- * @retval HAL_OK on success; HAL_ERROR/HAL_TIMEOUT if the ADC read failed or returned 0.
+ * @retval HAL_OK on success; HAL_ERROR/HAL_TIMEOUT if the ADC read failed or gave a VDD outside
+ *         2.0-3.6 V.
  */
 HAL_StatusTypeDef McuHealthDriverReadVddMv(uint16_t* vdd_mv);
 

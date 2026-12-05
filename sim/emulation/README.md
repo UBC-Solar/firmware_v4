@@ -102,7 +102,7 @@ Renode bugs worked around (found while building the TEL sim):
 | STR | Boots into FreeRTOS; every task loops; sends CAN 0x580 (every 100 ms), 0x581, 0x583, 0x591, 0x592. I2C1 is replaced by `i2c_write_ok.py` (see below). |
 | HVC | Bare-metal FSM runs: CAN every 200 ms (0x320–0x329), heartbeat 0x322 every 1 s; reacts to CAN (TEL heartbeat → MST handshake; none → FAULT after 3 s). I2C1 is `i2c_write_ok.py` (no INA237 model: shunt current 0x320 is garbage). ADC scan+DMA never completes, so every analog value (supp voltage, LV current, DCDC temp, precharge) is computed from zeros. |
 | DRD | Boots into FreeRTOS; sends 0x401 (every 25 ms), 0x403 (every 100 ms), 0x402/0x404/0x405 and the motor request 0x08F89540. LCD on SPI1 writes into `spi_no_device.py`. `defaultTask` isn't created (heap exhausted, same as TEL). |
-| MDI | Bare-metal loop runs: 0x500/0x501/0x502/0x504 every 1 s. Both DAC7571s (I2C1, I2C2) are `i2c_write_ok.py`; the RTD (SPI1) reads 0xFF, so motor temperature is garbage. |
+| MDI | Bare-metal loop runs: 0x500/0x501/0x502/0x503/0x504 every 1 s. Both DAC7571s (I2C1, I2C2) are `i2c_write_ok.py`; the RTD (SPI1) reads 0xFF, so motor temperature is garbage. |
 | MST | Holds FAULT for 2 s, then the main loop runs (~180 ms): 0x200-0x203, 0x210/0x220/0x230 module data. SPI2 is `devices/adbms1818.py`, so every module reads 3600 mV and 25 degC and no isoSPI errors occur. Its UART log (USART1 DMA) isn't captured yet. |
 | DIST | Bare-metal FSM runs in STARTUP (waits for CAN 0x303): heartbeat 0x3A0 every 500 ms, 0x3A2, 0x3A4/0x3A5. LED driver (I2C1) and ADC use the chip defaults. |
 

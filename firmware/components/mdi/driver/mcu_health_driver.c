@@ -15,6 +15,9 @@
 
 #define ADC_POLL_TIMEOUT_MS 10
 
+#define VDD_MIN_MV 2000 // STM32F103 operating range
+#define VDD_MAX_MV 3600
+
 extern ADC_HandleTypeDef hadc1; // configured by CubeMX in main.c
 
 /**
@@ -78,7 +81,14 @@ HAL_StatusTypeDef McuHealthDriverReadVddMv(uint16_t* vdd_mv)
     }
 
     // VREFINT is a fixed 1.2 V. The higher VDD is, the smaller 1.2 V reads.
-    *vdd_mv = (uint16_t)(VREFINT_MV * 4095 / raw);
+    uint32_t vdd = VREFINT_MV * 4095U / raw;
+
+    if (vdd < VDD_MIN_MV || vdd > VDD_MAX_MV) // out of range
+    {
+        return HAL_ERROR;
+    }
+
+    *vdd_mv = (uint16_t)vdd;
     return HAL_OK;
 }
 

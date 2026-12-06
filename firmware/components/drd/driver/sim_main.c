@@ -25,6 +25,10 @@
 #define LOADED_BITMAP lcd_bitmap_debug
 #endif
 
+#ifdef LOAD_SELECTION_BITMAP
+#include "lcd_bitmap_selection.h"
+#endif
+
 enum
 {
     EDITOR_WIDTH = LCD_DRIVER_SCREEN_WIDTH,
@@ -67,28 +71,32 @@ static void SaveBitmap(const uint8_t* bitmap, uint8_t page)
     const char* guard;
     const char* name;
 
-    switch(page)
+    switch (page)
     {
         case EDITOR_PAGE_DRIVE:
             path = "firmware/components/drd/app/lcd_bitmap_drive.h";
             guard = "LCD_BITMAP_DRIVE_H";
             name = "lcd_bitmap_drive";
             break;
+
         case EDITOR_PAGE_FAULTS:
             path = "firmware/components/drd/app/lcd_bitmap_faults.h";
             guard = "LCD_BITMAP_FAULTS_H";
             name = "lcd_bitmap_faults";
             break;
+
         case EDITOR_PAGE_WARNINGS:
             path = "firmware/components/drd/app/lcd_bitmap_warnings.h";
             guard = "LCD_BITMAP_WARNINGS_H";
             name = "lcd_bitmap_warnings";
             break;
+
         case EDITOR_PAGE_TEMP:
             path = "firmware/components/drd/app/lcd_bitmap_temp.h";
             guard = "LCD_BITMAP_TEMP_H";
             name = "lcd_bitmap_temp";
             break;
+
         case EDITOR_PAGE_DEBUG:
             path = "firmware/components/drd/app/lcd_bitmap_debug.h";
             guard = "LCD_BITMAP_DEBUG_H";
@@ -96,7 +104,7 @@ static void SaveBitmap(const uint8_t* bitmap, uint8_t page)
             break;
 
         default:
-            printf("Unknown LCD page \n");
+            printf("Unknown LCD page\n");
             return;
     }
 
@@ -323,11 +331,22 @@ int main(void)
     bool selection_mode = false;
     bool selection_start_set = false;
     bool selection_ready = false;
+    bool placement_mode = false;
 
     uint8_t selection_x1 = 0;
     uint8_t selection_y1 = 0;
     uint8_t selection_x2 = 0;
     uint8_t selection_y2 = 0;
+
+#ifdef LOAD_FAULTS_BITMAP
+    current_page = EDITOR_PAGE_FAULTS;
+#elif defined(LOAD_WARNINGS_BITMAP)
+    current_page = EDITOR_PAGE_WARNINGS;
+#elif defined(LOAD_TEMPERATURE_BITMAP)
+    current_page = EDITOR_PAGE_TEMP;
+#elif defined(LOAD_DEBUG_BITMAP)
+    current_page = EDITOR_PAGE_DEBUG;
+#endif
 
 #if defined(LOAD_DRIVE_BITMAP) || defined(LOAD_FAULTS_BITMAP) || defined(LOAD_WARNINGS_BITMAP) || defined(LOAD_TEMPERATURE_BITMAP) || defined(LOAD_DEBUG_BITMAP)
 
@@ -353,6 +372,7 @@ int main(void)
     printf("S = Save bitmap\n");
     printf("C = Select bitmap region\n");
     printf("X = Save selected region\n");
+    printf("P = Place saved bitmap\n");
 
     SDL_Event event;
     int running = 1;
@@ -373,7 +393,28 @@ int main(void)
 
                 if (LcdSimDisplayWindowToPixel(event.button.x, event.button.y, &lcd_x, &lcd_y))
                 {
-                    if (selection_mode)
+                    if (placement_mode)
+                    {
+                        #ifdef LOAD_SELECTION_BITMAP
+                        if (lcd_x + LCD_BITMAP_SELECTION_WIDTH <= EDITOR_WIDTH &&
+                            lcd_y + LCD_BITMAP_SELECTION_HEIGHT <= EDITOR_HEIGHT)
+                        {
+                            LcdDriverDrawBitmap(lcd_x, lcd_y, LCD_BITMAP_SELECTION_WIDTH, LCD_BITMAP_SELECTION_HEIGHT, lcd_bitmap_selection);
+                            LcdDriverRefresh();
+
+                            SyncEditorFromDisplay(pixels, bitmap);
+
+                            printf("Placed bitmap at (%u, %u)\n", lcd_x, lcd_y);
+
+                            placement_mode = false;
+                        }
+                        else
+                        {
+                            printf("Bitmap does not fit at (%u, %u)\n", lcd_x, lcd_y);
+                        }
+                        #endif
+                    }
+                    else if (selection_mode)
                     {
                         if (!selection_start_set)
                         {
@@ -459,11 +500,12 @@ int main(void)
 
                 case SDLK_c:
                     selection_mode = true;
+                    placement_mode = false;
                     selection_start_set = false;
                     selection_ready = false;
                     printf("Selection mode: click two corners\n");
                     break;
-                
+
                 case SDLK_x:
                     if (selection_ready)
                     {
@@ -473,6 +515,16 @@ int main(void)
                     {
                         printf("No selection available. Press C and select two corners first.\n");
                     }
+                    break;
+
+                case SDLK_p:
+                #ifdef LOAD_SELECTION_BITMAP
+                    placement_mode = true;
+                    selection_mode = false;
+                    printf("Placement mode: click where the bitmap should be drawn\n");
+                #else
+                    printf("Recompile with LOAD_SELECTION_BITMAP first\n");
+                #endif
                     break;
 
                 default:

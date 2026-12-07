@@ -31,8 +31,9 @@ sudo make install
 ```
 
 ## 4. Install the Python package
+Run from this folder (`firmware_v4/tools/Memorator_configs`). This creates a `.venv/` here, which git ignores.
 ```
-python3 -m venv ~/kvaser-venv
-source ~/kvaser-venv/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate
 pip install canlib
 ```

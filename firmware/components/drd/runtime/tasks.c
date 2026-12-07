@@ -18,15 +18,16 @@
 #include "external_lights.h"
 #include "diagnostic.h"
 #include "car_configs.h"
-#include "mcu_health_driver.h"
 #include "iwdg_common.h"
-#include "accel_driver.h"
-
+#include "drive_state.h"
+#include "diagnostic.h"
 
 /* DRIVE STATE TASK */
 void TasksDriveState(void* argument)
 {
     (void)argument; // Unused parameter
+
+    AccelAdcInit();
 
     uint32_t motor_controller_count = 0;
 
@@ -109,8 +110,8 @@ void TasksLcdUpdate(void *argument)
 /* DRD HEARTBEAT TASK */
 void TasksTimeSinceStartup(void *argument)
 {   
-    McuHealthDriverInit();
-    AccelDriverInit();
+    DiagnosticInit();
+
     for (;;)
     {
         // Transmit DRD heartbeat over CAN

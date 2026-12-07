@@ -70,6 +70,12 @@ typedef struct {
 /* FUNCTION PROTOTYPES */
 
 /**
+ * @brief Calls driver to calibrate accel ADC
+ *
+ */
+void AccelAdcInit(void);
+
+/**
  * @brief Main handler for the drive state finite state machine (FSM).
  *
  * Evaluates inputs and updates the drive state and outputs accordingly.

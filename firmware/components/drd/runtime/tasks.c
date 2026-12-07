@@ -109,6 +109,7 @@ void TasksLcdUpdate(void *argument)
 void TasksTimeSinceStartup(void *argument)
 {   
     McuHealthDriverInit();
+    AccelDriverInit();
     for (;;)
     {
         // Transmit DRD heartbeat over CAN

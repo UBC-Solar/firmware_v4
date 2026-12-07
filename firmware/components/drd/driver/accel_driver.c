@@ -10,14 +10,13 @@
 #include "accel_driver.h"
 #include "diagnostic.h"
 #include "adc.h"
+#include "stm32f1xx_hal_adc.h"
 #include <stdbool.h>
 
 /* DEFINES */
 #define ADC_2_ACTIVE 0 // activate if ADC2_IN9 is used (second accelerator)
                        // otherwise, solely ADC2_IN8 will be used
 #define ADC_READ_TIMEOUT 10 // ms
-
-#define ADC_1_THROTTLE ADC_CHANNEL_8
 
 /* GLOBAL VARIABLES */
 static AdcError g_last_error = ADC_FAULT_NONE;
@@ -44,7 +43,12 @@ static bool ValidateAdcReadings(uint16_t adc1, uint16_t adc2);
  */
 static uint16_t NormalizeToDac(uint16_t adc1, uint16_t adc2);
 
+
 /* ADC DRIVER FUNCTIONALITY */
+void AccelDriverInit() {
+    HAL_ADCEx_Calibration_Start(&hadc2); // 
+}
+
 static uint16_t ReadAdc(ADC_HandleTypeDef* hadc, uint32_t channel)
 {
     ADC_ChannelConfTypeDef config = {
@@ -61,7 +65,9 @@ static uint16_t ReadAdc(ADC_HandleTypeDef* hadc, uint32_t channel)
         DiagnosticSetAccelTimeout(true);
         return 0; // Error occurred
     }
-    return HAL_ADC_GetValue(hadc);
+    uint32_t val = HAL_ADC_GetValue(hadc);
+    HAL_ADC_Stop(hadc);
+    return val;
 }
 
 uint16_t AccelDriverReadThrottle(void)

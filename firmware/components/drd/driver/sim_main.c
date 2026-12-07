@@ -1,5 +1,6 @@
 #include "lcd_app.h"
 #include "lcd_bitmap.h"
+#include "lcd_bitmap_assets.h"
 #include "lcd_driver_sim.h"
 #include "lcd_sim_display.h"
 
@@ -23,10 +24,6 @@
 #elif defined(LOAD_DEBUG_BITMAP)
 #include "lcd_bitmap_debug.h"
 #define LOADED_BITMAP lcd_bitmap_debug
-#endif
-
-#ifdef LOAD_SELECTION_BITMAP
-#include "lcd_bitmap_selection.h"
 #endif
 
 enum
@@ -314,7 +311,13 @@ static void SaveSelection(uint8_t pixels[EDITOR_HEIGHT][EDITOR_WIDTH], uint8_t x
 
     fclose(file);
 
-    printf("Saved %ux%u bitmap from (%u, %u) to (%u, %u)\n", width, height, left, top, right, bottom);
+    printf("Saved %ux%u bitmap from (%u, %u) to (%u, %u)\n",
+           width,
+           height,
+           left,
+           top,
+           right,
+           bottom);
 }
 
 int main(void)
@@ -326,7 +329,9 @@ int main(void)
 
     uint8_t pixels[EDITOR_HEIGHT][EDITOR_WIDTH] = {0};
     uint8_t bitmap[EDITOR_BITMAP_SIZE];
+
     uint8_t current_page = EDITOR_PAGE_DRIVE;
+    LcdBitmapAssetId current_asset = LCD_BITMAP_ASSET_TEST_X;
 
     bool selection_mode = false;
     bool selection_start_set = false;
@@ -372,7 +377,9 @@ int main(void)
     printf("S = Save bitmap\n");
     printf("C = Select bitmap region\n");
     printf("X = Save selected region\n");
-    printf("P = Place saved bitmap\n");
+    printf("[ = Previous bitmap asset\n");
+    printf("] = Next bitmap asset\n");
+    printf("P = Place selected bitmap asset\n");
 
     SDL_Event event;
     int running = 1;
@@ -386,33 +393,48 @@ int main(void)
                 running = 0;
             }
 
-            if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT)
+            if (event.type == SDL_MOUSEBUTTONDOWN &&
+                event.button.button == SDL_BUTTON_LEFT)
             {
                 uint8_t lcd_x;
                 uint8_t lcd_y;
 
-                if (LcdSimDisplayWindowToPixel(event.button.x, event.button.y, &lcd_x, &lcd_y))
+                if (LcdSimDisplayWindowToPixel(
+                        event.button.x,
+                        event.button.y,
+                        &lcd_x,
+                        &lcd_y))
                 {
                     if (placement_mode)
                     {
-                        #ifdef LOAD_SELECTION_BITMAP
-                        if (lcd_x + LCD_BITMAP_SELECTION_WIDTH <= EDITOR_WIDTH &&
-                            lcd_y + LCD_BITMAP_SELECTION_HEIGHT <= EDITOR_HEIGHT)
+                        const LcdBitmapAsset* asset = LcdBitmapGetAsset(current_asset);
+
+                        if (!asset)
                         {
-                            LcdDriverDrawBitmap(lcd_x, lcd_y, LCD_BITMAP_SELECTION_WIDTH, LCD_BITMAP_SELECTION_HEIGHT, lcd_bitmap_selection);
+                            printf("Selected bitmap asset is not available\n");
+                            placement_mode = false;
+                        }
+                        else if (lcd_x + asset->width <= EDITOR_WIDTH &&
+                                 lcd_y + asset->height <= EDITOR_HEIGHT)
+                        {
+                            LcdDriverDrawBitmap(lcd_x, lcd_y, asset->width, asset->height, asset->data);
                             LcdDriverRefresh();
 
                             SyncEditorFromDisplay(pixels, bitmap);
 
-                            printf("Placed bitmap at (%u, %u)\n", lcd_x, lcd_y);
+                            printf("Placed bitmap asset %u at (%u, %u)\n",
+                                   current_asset,
+                                   lcd_x,
+                                   lcd_y);
 
                             placement_mode = false;
                         }
                         else
                         {
-                            printf("Bitmap does not fit at (%u, %u)\n", lcd_x, lcd_y);
+                            printf("Bitmap does not fit at (%u, %u)\n",
+                                   lcd_x,
+                                   lcd_y);
                         }
-                        #endif
                     }
                     else if (selection_mode)
                     {
@@ -423,7 +445,9 @@ int main(void)
                             selection_start_set = true;
                             selection_ready = false;
 
-                            printf("Selection start: (%u, %u)\n", lcd_x, lcd_y);
+                            printf("Selection start: (%u, %u)\n",
+                                   lcd_x,
+                                   lcd_y);
                         }
                         else
                         {
@@ -434,7 +458,10 @@ int main(void)
                             selection_mode = false;
                             selection_ready = true;
 
-                            printf("Selection end: (%u, %u)\n", lcd_x, lcd_y);
+                            printf("Selection end: (%u, %u)\n",
+                                   lcd_x,
+                                   lcd_y);
+
                             printf("Press X to export selected area\n");
                         }
                     }
@@ -458,77 +485,105 @@ int main(void)
             {
                 switch (event.key.keysym.sym)
                 {
-                case SDLK_1:
-                    current_page = EDITOR_PAGE_DRIVE;
-                    LoadDrivePage();
-                    SyncEditorFromDisplay(pixels, bitmap);
-                    break;
+                    case SDLK_1:
+                        current_page = EDITOR_PAGE_DRIVE;
+                        LoadDrivePage();
+                        SyncEditorFromDisplay(pixels, bitmap);
+                        break;
 
-                case SDLK_2:
-                    current_page = EDITOR_PAGE_FAULTS;
-                    LoadFaultsPage();
-                    SyncEditorFromDisplay(pixels, bitmap);
-                    break;
+                    case SDLK_2:
+                        current_page = EDITOR_PAGE_FAULTS;
+                        LoadFaultsPage();
+                        SyncEditorFromDisplay(pixels, bitmap);
+                        break;
 
-                case SDLK_3:
-                    current_page = EDITOR_PAGE_WARNINGS;
-                    LoadWarningsPage();
-                    SyncEditorFromDisplay(pixels, bitmap);
-                    break;
+                    case SDLK_3:
+                        current_page = EDITOR_PAGE_WARNINGS;
+                        LoadWarningsPage();
+                        SyncEditorFromDisplay(pixels, bitmap);
+                        break;
 
-                case SDLK_4:
-                    current_page = EDITOR_PAGE_TEMP;
-                    LoadTemperaturePage();
-                    SyncEditorFromDisplay(pixels, bitmap);
-                    break;
+                    case SDLK_4:
+                        current_page = EDITOR_PAGE_TEMP;
+                        LoadTemperaturePage();
+                        SyncEditorFromDisplay(pixels, bitmap);
+                        break;
 
-                case SDLK_5:
-                    current_page = EDITOR_PAGE_DEBUG;
-                    LoadDebugPage();
-                    SyncEditorFromDisplay(pixels, bitmap);
-                    break;
+                    case SDLK_5:
+                        current_page = EDITOR_PAGE_DEBUG;
+                        LoadDebugPage();
+                        SyncEditorFromDisplay(pixels, bitmap);
+                        break;
 
-                case SDLK_e:
-                    LcdBitmapEncode(&pixels[0][0], EDITOR_WIDTH, EDITOR_HEIGHT, bitmap);
-                    PrintBitmap(bitmap);
-                    break;
+                    case SDLK_e:
+                        LcdBitmapEncode(&pixels[0][0], EDITOR_WIDTH, EDITOR_HEIGHT, bitmap);
+                        PrintBitmap(bitmap);
+                        break;
 
-                case SDLK_s:
-                    LcdBitmapEncode(&pixels[0][0], EDITOR_WIDTH, EDITOR_HEIGHT, bitmap);
-                    SaveBitmap(bitmap, current_page);
-                    break;
+                    case SDLK_s:
+                        LcdBitmapEncode(&pixels[0][0], EDITOR_WIDTH, EDITOR_HEIGHT, bitmap);
+                        SaveBitmap(bitmap, current_page);
+                        break;
 
-                case SDLK_c:
-                    selection_mode = true;
-                    placement_mode = false;
-                    selection_start_set = false;
-                    selection_ready = false;
-                    printf("Selection mode: click two corners\n");
-                    break;
+                    case SDLK_c:
+                        selection_mode = true;
+                        placement_mode = false;
+                        selection_start_set = false;
+                        selection_ready = false;
 
-                case SDLK_x:
-                    if (selection_ready)
-                    {
-                        SaveSelection(pixels, selection_x1, selection_y1, selection_x2, selection_y2);
-                    }
-                    else
-                    {
-                        printf("No selection available. Press C and select two corners first.\n");
-                    }
-                    break;
+                        printf("Selection mode: click two corners\n");
+                        break;
 
-                case SDLK_p:
-                #ifdef LOAD_SELECTION_BITMAP
-                    placement_mode = true;
-                    selection_mode = false;
-                    printf("Placement mode: click where the bitmap should be drawn\n");
-                #else
-                    printf("Recompile with LOAD_SELECTION_BITMAP first\n");
-                #endif
-                    break;
+                    case SDLK_x:
+                        if (selection_ready)
+                        {
+                            SaveSelection(
+                                pixels,
+                                selection_x1,
+                                selection_y1,
+                                selection_x2,
+                                selection_y2);
+                        }
+                        else
+                        {
+                            printf("No selection available. Press C and select two corners first.\n");
+                        }
+                        break;
 
-                default:
-                    break;
+                    case SDLK_LEFTBRACKET:
+                        if (current_asset == 0)
+                        {
+                            current_asset = LCD_BITMAP_ASSET_COUNT - 1;
+                        }
+                        else
+                        {
+                            current_asset--;
+                        }
+
+                        printf("Selected bitmap asset: %u\n", current_asset);
+                        break;
+
+                    case SDLK_RIGHTBRACKET:
+                        current_asset++;
+
+                        if (current_asset >= LCD_BITMAP_ASSET_COUNT)
+                        {
+                            current_asset = 0;
+                        }
+
+                        printf("Selected bitmap asset: %u\n", current_asset);
+                        break;
+
+                    case SDLK_p:
+                        placement_mode = true;
+                        selection_mode = false;
+
+                        printf("Placement mode: click where bitmap asset %u should be drawn\n",
+                               current_asset);
+                        break;
+
+                    default:
+                        break;
                 }
             }
         }

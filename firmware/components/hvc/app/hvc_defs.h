@@ -181,6 +181,16 @@
 #define SHUNT_OVERCURRENT_A             60U // Positive overcurrent limit (A)
 #define SHUNT_REVERSE_CURRENT_A         20U // Reverse current magnitude limit (A)
 
+// --- I2C comms fault ---
+// Each time this many shunt reads (one every SHUNT_CURRENT_TX_INTERVAL_MS) fail in a row, the HVC
+// restarts I2C: resets the I2C peripheral and rewrites the shunt monitor's registers.
+// If the reads still fail after SHUNT_MAX_I2C_RESTARTS restarts, it goes to STATE_FAULT
+// (shunt_i2c_fault): (SHUNT_MAX_I2C_RESTARTS + 1) x SHUNT_MAX_CONSECUTIVE_I2C_ERRORS failed reads.
+// A good read clears both counts. After the fault it keeps restarting, so readings can come back
+// on CAN; the fault stays until the HVC resets.
+#define SHUNT_MAX_CONSECUTIVE_I2C_ERRORS 5U // ~50 ms without a good reading
+#define SHUNT_MAX_I2C_RESTARTS           2U // Restarts that may fail before the fault
+
 // ==== ADC ====
 // ADC offset error, measured during ADC characterization: the ADC reads this many bits off from the
 // true value (negative = reads low).

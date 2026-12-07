@@ -82,6 +82,9 @@ typedef struct {
     bool tel_heartbeat_timeout;
     bool mst_heartbeat_timeout;
     bool dist_heartbeat_timeout;
+
+    // Sensor comms faults (added last, so the CAN bits before them don't move)
+    bool shunt_i2c_fault;
 } FaultFlags;
 
 /**
@@ -109,6 +112,10 @@ typedef struct {
     // Bench overrides (tests.c) may write fake values over them before the FSM reads them.
     ADC_Values        adc;                              // This pass's ADC readings, in real units
     PinLevels         pins;                             // This pass's polled input pin levels
+
+    // Set by the GPIO interrupt (FSM_HvCurrentAlertCallback()); read and cleared by FSM_Run(),
+    // which does the I2C read the interrupt can't
+    volatile bool     hv_current_alert_pending;
 
     // FSM bookkeeping. Written by the main loop.
     volatile bool     mst_irq_armed;                    // Read by the GPIO interrupt

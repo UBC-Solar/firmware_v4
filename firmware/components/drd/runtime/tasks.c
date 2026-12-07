@@ -20,6 +20,7 @@
 #include "car_configs.h"
 #include "mcu_health_driver.h"
 #include "iwdg_common.h"
+#include "accel_driver.h"
 
 
 /* DRIVE STATE TASK */

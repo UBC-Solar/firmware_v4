@@ -96,6 +96,7 @@ void TasksExternalLights(void* argument)
 /* LCD UPDATE TASK */
 void TasksLcdUpdate(void *argument)
 {
+    osDelay(LCD_POWER_UP_DELAY_MS);
     LcdHandlerInit(&hspi1, car_config_speed_kph ? LCD_APP_KPH : LCD_APP_MPH);
 
     for (;;)

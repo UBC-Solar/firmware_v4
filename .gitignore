@@ -65,3 +65,6 @@ firmware/components/tel/tests/environment/
 # tools/candump.sh
 # tools/setup_can_autoconfig.sh
 # greg wants these 2 ^^
+
+# Fix the linker script issue
+firmware/components/*/cube/STM32F103xx_FLASH.ld

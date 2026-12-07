@@ -91,7 +91,7 @@ static void BreakOnHandler(DriveStateCtx *ctx);
  */
 static void EcoPowerHandler(DriveStateCtx *ctx);
 
-void AccelAdcInit() {
+void AccelAdcInit(void) {
    AccelDriverInit();
 }
 

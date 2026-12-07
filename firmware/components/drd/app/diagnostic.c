@@ -148,11 +148,11 @@ void DiagnosticTransmit(bool from_ISR)
     }
 }
 
-void DiagnosticInit() {
+void DiagnosticInit(void) {
     McuHealthDriverInit();
 }
 
-void DiagnosticMcuHealth() {
+void DiagnosticMcuHealth(void) {
     uint16_t vdd_mv = DRD_Read_Vdd();
     int16_t  temp_c = DRD_Read_Temp();
 

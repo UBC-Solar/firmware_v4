@@ -46,7 +46,7 @@ static uint16_t NormalizeToDac(uint16_t adc1, uint16_t adc2);
 
 /* ADC DRIVER FUNCTIONALITY */
 void AccelDriverInit() {
-    HAL_ADCEx_Calibration_Start(&hadc2); // 
+    HAL_ADCEx_Calibration_Start(&hadc2);
 }
 
 static uint16_t ReadAdc(ADC_HandleTypeDef* hadc, uint32_t channel)

@@ -45,7 +45,7 @@ volatile DriveStateCtx g_drive_state_ctx = {
     .throttle_dac = 0,
 };
 
-static bool brake_flag = false;
+volatile static bool brake_flag = false;
 
 /* FUNCTION DECLARATIONS */
 /**

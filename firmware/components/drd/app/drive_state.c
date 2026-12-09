@@ -25,7 +25,6 @@
 #include "gpio_driver.h"
 #include "lcd_app.h"
 #include "lcd_handler.h"
-#include "stm32f1xx_hal.h"
 
 /* GLOBAL VARIABLES */
 volatile DriveStateCtx g_drive_state_ctx = {

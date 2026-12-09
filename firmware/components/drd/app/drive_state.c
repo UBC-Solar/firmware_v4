@@ -87,7 +87,7 @@ static void ComputeNextState(DriveStateCtx *ctx);
  * @brief Handles logic when the brake is engaged.
  * @param model Pointer to the drive state model.
  */
-static void BreakOnHandler(DriveStateCtx *ctx);
+static void BrakeOnHandler(DriveStateCtx *ctx);
 /**
  * @brief Handles logic for eco power mode.
  * @param model Pointer to the drive state model.
@@ -229,7 +229,7 @@ void DriveStateInterruptHandler(uint16_t toggle)
     switch (toggle)
     {
     case BRAKE_INPUT_PIN:
-        BreakOnHandler(ctx);
+        BrakeOnHandler(ctx);
         break;
 
     case DRIVE_NEXT_PIN:
@@ -242,7 +242,7 @@ void DriveStateInterruptHandler(uint16_t toggle)
     }
 }
 
-static void BreakOnHandler(DriveStateCtx *ctx)
+static void BrakeOnHandler(DriveStateCtx *ctx)
 {
     if(!brake_flag){
         ctx->flags.brake_on = true;

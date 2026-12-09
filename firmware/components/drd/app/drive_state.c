@@ -11,6 +11,7 @@
  */
 
 /* INCLUDES */
+#include <stdint.h>
 #include <string.h>
 
 #include "CAN_comms.h"
@@ -24,6 +25,7 @@
 #include "gpio_driver.h"
 #include "lcd_app.h"
 #include "lcd_handler.h"
+#include "stm32f1xx_hal.h"
 
 /* GLOBAL VARIABLES */
 volatile DriveStateCtx g_drive_state_ctx = {
@@ -42,6 +44,9 @@ volatile DriveStateCtx g_drive_state_ctx = {
     .velocity_mph = 0,
     .throttle_dac = 0,
 };
+
+uint32_t last_brake_press = 0;
+bool last_brake_state = false;
 
 /* FUNCTION DECLARATIONS */
 /**
@@ -188,7 +193,19 @@ static DriveStateMotorControl GetMotorCommand(DriveStateCtx *ctx, uint16_t accel
 /* SETS DRIVE STATE FLAGS */
 static void UpdatePedalFlags(DriveStateCtx *ctx)
 {
-    ctx->flags.brake_on = ReadBrakePin(BRAKE_INPUT_PORT, BRAKE_INPUT_PIN);
+    uint32_t now = HAL_GetTick();
+    bool brake_state = ReadBrakePin(BRAKE_INPUT_PORT, BRAKE_INPUT_PIN);
+
+    if (brake_state != last_brake_state)
+    {
+        last_brake_state = brake_state;
+        last_brake_press = now;
+    }
+    else if (ctx->flags.brake_on && (now - last_brake_press > BRAKE_COOLDOWN_MS && brake_state == false))
+    {
+        ctx->flags.brake_on = brake_state;
+    }
+
     SetBrakeLedPin(BRAKE_LED_PORT, BRAKE_LED_PIN, ctx->flags.brake_on);
     DiagnosticSetMechBrakePressed(ctx->flags.brake_on);
 
@@ -223,7 +240,10 @@ void DriveStateInterruptHandler(uint16_t toggle)
     switch (toggle)
     {
     case BRAKE_INPUT_PIN:
-        BreakOnHandler(ctx);
+        if (!ctx->flags.brake_on)
+        {
+            BreakOnHandler(ctx);
+        }
         break;
 
     case DRIVE_NEXT_PIN:
@@ -239,6 +259,8 @@ void DriveStateInterruptHandler(uint16_t toggle)
 static void BreakOnHandler(DriveStateCtx *ctx)
 {
     ctx->flags.brake_on = true;
+    last_brake_state = true;
+    last_brake_press = HAL_GetTick();
     DriveStateMotorControl motor_command = GetMotorCommand(ctx, ACCEL_DAC_OFF, REGEN_DAC_OFF);
     MotorCommandPackAndSend(&motor_command, true);
     SetBrakeLedPin(BRAKE_LED_PORT, BRAKE_LED_PIN, 1);

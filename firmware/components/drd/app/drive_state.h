@@ -24,6 +24,8 @@
 #define REGEN_DAC_OFF 0
 #define ACCEL_DAC_OFF 0
 
+#define BRAKE_COOLDOWN_MS 10
+
 #define WHEEL_RADIUS 0.283
 #define M_PI 3.14159
 #define VELOCITY_THRESHOLD 0.5

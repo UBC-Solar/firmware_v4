@@ -11,6 +11,7 @@
  */
 
 /* INCLUDES */
+#include <stdint.h>
 #include <string.h>
 
 #include "CAN_comms.h"
@@ -42,6 +43,8 @@ volatile DriveStateCtx g_drive_state_ctx = {
     .velocity_mph = 0,
     .throttle_dac = 0,
 };
+
+volatile static bool brake_flag = false;
 
 /* FUNCTION DECLARATIONS */
 /**
@@ -83,7 +86,7 @@ static void ComputeNextState(DriveStateCtx *ctx);
  * @brief Handles logic when the brake is engaged.
  * @param model Pointer to the drive state model.
  */
-static void BreakOnHandler(DriveStateCtx *ctx);
+static void BrakeOnHandler(DriveStateCtx *ctx);
 /**
  * @brief Handles logic for eco power mode.
  * @param model Pointer to the drive state model.
@@ -189,6 +192,8 @@ static DriveStateMotorControl GetMotorCommand(DriveStateCtx *ctx, uint16_t accel
 static void UpdatePedalFlags(DriveStateCtx *ctx)
 {
     ctx->flags.brake_on = ReadBrakePin(BRAKE_INPUT_PORT, BRAKE_INPUT_PIN);
+    brake_flag = false;
+
     SetBrakeLedPin(BRAKE_LED_PORT, BRAKE_LED_PIN, ctx->flags.brake_on);
     DiagnosticSetMechBrakePressed(ctx->flags.brake_on);
 
@@ -223,7 +228,7 @@ void DriveStateInterruptHandler(uint16_t toggle)
     switch (toggle)
     {
     case BRAKE_INPUT_PIN:
-        BreakOnHandler(ctx);
+        BrakeOnHandler(ctx);
         break;
 
     case DRIVE_NEXT_PIN:
@@ -236,12 +241,15 @@ void DriveStateInterruptHandler(uint16_t toggle)
     }
 }
 
-static void BreakOnHandler(DriveStateCtx *ctx)
+static void BrakeOnHandler(DriveStateCtx *ctx)
 {
-    ctx->flags.brake_on = true;
-    DriveStateMotorControl motor_command = GetMotorCommand(ctx, ACCEL_DAC_OFF, REGEN_DAC_OFF);
-    MotorCommandPackAndSend(&motor_command, true);
-    SetBrakeLedPin(BRAKE_LED_PORT, BRAKE_LED_PIN, 1);
+    if(!brake_flag){
+        ctx->flags.brake_on = true;
+        brake_flag = true;
+        DriveStateMotorControl motor_command = GetMotorCommand(ctx, ACCEL_DAC_OFF, REGEN_DAC_OFF);
+        MotorCommandPackAndSend(&motor_command, true);
+        SetBrakeLedPin(BRAKE_LED_PORT, BRAKE_LED_PIN, 1);
+    }
 }
 
 static void EcoPowerHandler(DriveStateCtx *ctx)

@@ -17,10 +17,10 @@
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
 /* ADC CONFIGURATION DEFINES */
-#define ADC_LOWEST_VALID 520
-#define ADC_HIGHEST_VALID 4095
-#define ADC_LOWER_DEADZONE 10
-#define ADC_UPPER_DEADZONE 4000
+#define ADC_LOWEST_VALID 1700
+#define ADC_HIGHEST_VALID 2550
+#define ADC_LOWER_DEADZONE 900
+#define ADC_UPPER_DEADZONE 3000
 #define ADC_MAX_DIFFERENCE 99999
 
 /* Throttle range (pedal position mapping) */

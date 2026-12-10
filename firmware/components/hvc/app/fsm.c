@@ -52,6 +52,8 @@ static void Fault(void);
 
 // Fault, heartbeat, and supp battery checks
 static void CheckStartupFaultPins(void);
+static void CheckHvCurrentAlert(void);
+static void CheckShuntComms(void);
 static void CheckHeartbeats(void);
 static void CheckSuppVoltage(void);
 
@@ -92,20 +94,31 @@ void FSM_Init(void) {
  * @brief Runs one pass of the FSM. Call from HVC_Main() every pass.
  *
  * In order: prints the debug output (DEBUG_Output_Run(), debug_output.c), checks heartbeat
- * timeouts, switches to STATE_FAULT if any fault flag is set, sends periodic CAN messages, updates
- * the supp-low LED, then runs the current state's function.
+ * timeouts, handles a pending shunt monitor alert, checks shunt I2C comms, switches to
+ * STATE_FAULT if any fault flag is set, sends periodic CAN messages, updates the supp-low LED,
+ * then runs the current state's function.
  *
  * A fault reaches STATE_FAULT one of two ways.
  * A state that finds a fault sets its flag and goes to STATE_FAULT itself, in the same pass.
  * An interrupt only sets a flag; the FSM_AnyFaultActive() check here then moves to STATE_FAULT
  * on the next pass.
  *
- * Side effects: may set heartbeat timeout flags and change g_state.
+ * Side effects: may set heartbeat timeout, HV current, and shunt I2C fault flags, clears
+ * g_shared.hv_current_alert_pending, and may change g_state.
  */
 void FSM_Run(void) {
     DEBUG_Output_Run(); // First, so it sees this pass's flags before anything clears them
 
     CheckHeartbeats();
+
+    // The shunt alert interrupt only flags the alert: telling overcurrent from reverse current
+    // needs an I2C read, which must run here (see FSM_HvCurrentAlertCallback())
+    if (g_shared.hv_current_alert_pending) {
+        g_shared.hv_current_alert_pending = false;
+        CheckHvCurrentAlert();
+    }
+
+    CheckShuntComms();
 
     if (FSM_AnyFaultActive()) {
         g_state = STATE_FAULT;
@@ -655,6 +668,8 @@ static void Fault(void) {
 // input goes high, in fault flag order.
 // Each one only sets its fault flag (FSM_EstopCallback() also turns on ESTOP_LED): FSM_Run() sees
 // the flag and goes to STATE_FAULT on the next pass.
+// FSM_HvCurrentAlertCallback() is the exception: it sets hv_current_alert_pending, and FSM_Run()
+// sets the fault, because which fault needs an I2C read.
 // Nothing prints here: the fault is printed from the main loop (debug_output.c).
 // FSM_MstFaultCallback() and FSM_DcdcFaultCallback() do nothing until the FSM arms them.
 
@@ -698,19 +713,19 @@ void FSM_MstFaultCallback(bool armed) {
 }
 
 /**
- * @brief Handles the shunt monitor alert going high: sets the overcurrent or reverse current fault.
+ * @brief Handles the shunt monitor alert going high: flags it for FSM_Run() to handle.
  *
- * Reads the shunt monitor's alert register to tell which limit was crossed.
- * Called from the GPIO interrupt, and from CheckStartupFaultPins() if already high at startup.
+ * Unlike the other callbacks, this one cannot set the fault itself. Telling overcurrent from
+ * reverse current needs an I2C read, and inside this interrupt SysTick (lower priority) cannot
+ * run, so HAL_GetTick() stops and a stalled read would never time out, leaving the IWDG to reset
+ * the board. FSM_Run() does the read (CheckHvCurrentAlert()) at the start of the next pass, so
+ * the fault still reaches STATE_FAULT on the next pass, like the other interrupt faults.
+ * Called from the GPIO interrupt.
  *
- * Side effects: sets g_fault_flags.overcurrent or g_fault_flags.reverse_current.
+ * Side effects: sets g_shared.hv_current_alert_pending.
  */
 void FSM_HvCurrentAlertCallback(void) {
-    if (SHUNT_IsOvercurrent()) {
-        g_fault_flags.overcurrent = true;
-    } else {
-        g_fault_flags.reverse_current = true;
-    }
+    g_shared.hv_current_alert_pending = true;
 }
 
 /**
@@ -799,10 +814,44 @@ static void CheckStartupFaultPins(void) {
         FSM_ImdFaultCallback();
     }
     if (g_shared.pins.hv_current_alert == GPIO_PIN_SET) {
-        FSM_HvCurrentAlertCallback();
+        CheckHvCurrentAlert(); // Main loop, so the I2C read can run here directly
     }
     if (g_shared.pins.supp_active == GPIO_PIN_SET) {
         g_fault_flags.supp_fault = true;
+    }
+}
+
+/**
+ * @brief Sets the overcurrent or reverse current fault for a shunt monitor alert.
+ *
+ * Reads the shunt monitor's alert register over I2C to tell which limit was crossed.
+ * Must run in the main loop, where the I2C timeout works: called by FSM_Run() for an alert flagged
+ * by FSM_HvCurrentAlertCallback(), and by CheckStartupFaultPins() if the alert is already high at
+ * startup.
+ *
+ * Side effects: sets g_fault_flags.overcurrent or g_fault_flags.reverse_current.
+ */
+static void CheckHvCurrentAlert(void) {
+    if (SHUNT_IsOvercurrent()) {
+        g_fault_flags.overcurrent = true;
+    } else {
+        g_fault_flags.reverse_current = true;
+    }
+}
+
+/**
+ * @brief Sets the shunt I2C fault once the shunt reads still fail after SHUNT_MAX_I2C_RESTARTS I2C
+ *        restarts.
+ *
+ * The reads happen in SendShuntCurrent() (can_messages.c), every SHUNT_CURRENT_TX_INTERVAL_MS;
+ * shunt_runtime.c counts the failures, restarts I2C, and latches SHUNT_IsCommFailed(). Runs every
+ * pass, from STATE_RESET on, so a missing or dead shunt monitor faults the HVC before HV_CONNECT.
+ *
+ * Side effects: may set g_fault_flags.shunt_i2c_fault.
+ */
+static void CheckShuntComms(void) {
+    if (SHUNT_IsCommFailed()) {
+        g_fault_flags.shunt_i2c_fault = true;
     }
 }
 

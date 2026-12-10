@@ -43,8 +43,8 @@ void GPIO_Toggle(GPIO_TypeDef *port, uint16_t pin) {
  * A pin interrupt turned off by the bench overrides (TESTS_BenchBlockFakedPinInterrupts(), tests.c)
  * never reaches here.
  *
- * Side effects: may set g_fault_flags.estop, imd_fault, mst_fault, overcurrent, reverse_current, or
- * dcdc_fault (through the fsm.c callbacks).
+ * Side effects: may set g_fault_flags.estop, imd_fault, mst_fault, or dcdc_fault, or
+ * g_shared.hv_current_alert_pending (through the fsm.c callbacks).
  *
  * @param GPIO_Pin Pin that triggered the interrupt (for example, ESTOP_Pin).
  */
@@ -73,8 +73,9 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
             break;
 
         case HV_CURRENT_ALERT_Pin:
-            // Shunt monitor alert, pack current past a limit: the callback reads the shunt monitor
-            // and sets the overcurrent or reverse current fault
+            // Shunt monitor alert, pack current past a limit: the callback flags it, and FSM_Run()
+            // reads the shunt monitor and sets the overcurrent or reverse current fault (the I2C
+            // read can't run in this interrupt)
             if (HAL_GPIO_ReadPin(HV_CURRENT_ALERT_GPIO_Port, HV_CURRENT_ALERT_Pin) ==
                 GPIO_PIN_SET) {
                 FSM_HvCurrentAlertCallback();

@@ -90,8 +90,8 @@ HAL_StatusTypeDef I2C_MemWrite_IT(
     uint16_t size);
 
 /**
- * @brief Blocking memory read — reads bytes from a device register and immediately calls the
- *        RxCplt callback.
+ * @brief Blocking memory read — reads bytes from a device register and, if the read succeeded,
+ *        immediately calls the RxCplt callback.
  * @param dev_addr 8-bit I2C device address (7-bit address shifted left by one).
  * @param mem_addr Register address on the target device.
  * @param data Pointer to the buffer to store received bytes.
@@ -107,6 +107,12 @@ HAL_StatusTypeDef I2C_MemRead(
     uint8_t *data,
     uint16_t size,
     I2C_Read_State state);
+
+/**
+ * @brief Resets the I2C peripheral, so the next transfer starts from a clean state.
+ *        Call after repeated failed transfers.
+ */
+void I2C_Reset(void);
 
 /**
  * @brief Interrupt-driven memory read — starts the register read and returns immediately.

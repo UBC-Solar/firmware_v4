@@ -82,8 +82,18 @@ void SHUNT_Init(void);
 /**
  * @brief Trigger a read of the VSHUNT register.
  *        SHUNT_ProcessShuntVoltage() is called automatically from the I2C RxCplt callback.
+ *        A failed read keeps the last good current. Every SHUNT_MAX_CONSECUTIVE_I2C_ERRORS failures
+ *        in a row restart I2C; if the reads still fail after SHUNT_MAX_I2C_RESTARTS restarts,
+ *        SHUNT_IsCommFailed() latches. Call from the main loop, not from an interrupt.
  */
 void SHUNT_ReadShuntVoltage(void);
+
+/**
+ * @brief Whether the shunt reads have ever kept failing after SHUNT_MAX_I2C_RESTARTS I2C restarts.
+ *        Latched until the HVC resets.
+ * @return true once the restarts have failed to get a good read.
+ */
+bool SHUNT_IsCommFailed(void);
 
 /**
  * @brief Convert the raw VSHUNT bytes into engineering units.

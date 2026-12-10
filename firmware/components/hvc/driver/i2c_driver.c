@@ -9,6 +9,12 @@
 #include "uart_driver.h"
 #include "shunt_runtime.h"
 
+// Time each flag wait inside a blocking transfer may take before HAL gives up, in ms.
+// A 2-byte register read takes ~0.5 ms at 100 kHz, so this only runs out when the bus stalls.
+// Keeps a stalled bus from blocking the main loop past the IWDG period (~1 s).
+// Only works outside interrupts: in an interrupt above SysTick's priority, HAL_GetTick() stops.
+#define I2C_TIMEOUT_MS 10U
+
 static I2C_HandleTypeDef *hi2c;
 
 I2C_Read_State current_i2c_read_state = I2C_IDLE;
@@ -39,7 +45,7 @@ HAL_StatusTypeDef I2C_MasterTransmit(uint16_t dev_addr, uint8_t *data, uint16_t 
         return HAL_I2C_GetState(hi2c);
     }
 
-    return HAL_I2C_Master_Transmit(hi2c, dev_addr, data, size, HAL_MAX_DELAY);
+    return HAL_I2C_Master_Transmit(hi2c, dev_addr, data, size, I2C_TIMEOUT_MS);
 }
 
 /**
@@ -77,7 +83,7 @@ HAL_StatusTypeDef I2C_MasterReceive(uint16_t dev_addr, uint8_t *data, uint16_t s
         return HAL_I2C_GetState(hi2c);
     }
 
-    return HAL_I2C_Master_Receive(hi2c, dev_addr, data, size, HAL_MAX_DELAY);
+    return HAL_I2C_Master_Receive(hi2c, dev_addr, data, size, I2C_TIMEOUT_MS);
 }
 
 /**
@@ -117,7 +123,7 @@ HAL_StatusTypeDef I2C_MemWrite(uint16_t dev_addr, uint16_t mem_addr, uint8_t *da
     }
 
     return HAL_I2C_Mem_Write(
-        hi2c, dev_addr, mem_addr, I2C_MEMADD_SIZE_8BIT, data, size, HAL_MAX_DELAY);
+        hi2c, dev_addr, mem_addr, I2C_MEMADD_SIZE_8BIT, data, size, I2C_TIMEOUT_MS);
 }
 
 /**
@@ -145,8 +151,12 @@ HAL_StatusTypeDef I2C_MemWrite_IT(
 }
 
 /**
- * @brief Blocking memory read — reads bytes from a device register and immediately calls the
- *        RxCplt callback.
+ * @brief Blocking memory read — reads bytes from a device register and, if the read succeeded,
+ *        immediately calls the RxCplt callback.
+ *
+ * A failed read does not call the callback, so the caller's last good value is kept instead of
+ * being recomputed from a buffer that was never filled.
+ *
  * @param dev_addr 8-bit I2C device address (7-bit address shifted left by one).
  * @param mem_addr Register address on the target device.
  * @param data Pointer to the buffer to store received bytes.
@@ -171,11 +181,32 @@ HAL_StatusTypeDef I2C_MemRead(
     current_i2c_read_state = state;
 
     HAL_StatusTypeDef status = HAL_I2C_Mem_Read(
-        hi2c, dev_addr, mem_addr, I2C_MEMADD_SIZE_8BIT, data, size, HAL_MAX_DELAY);
+        hi2c, dev_addr, mem_addr, I2C_MEMADD_SIZE_8BIT, data, size, I2C_TIMEOUT_MS);
 
-    HAL_I2C_MemRxCpltCallback(hi2c); // Manually call the callback since we're doing a blocking read
+    if (status == HAL_OK) {
+        // Manually call the callback since we're doing a blocking read
+        HAL_I2C_MemRxCpltCallback(hi2c);
+    } else {
+        current_i2c_read_state = I2C_IDLE; // The callback normally clears this
+    }
 
     return status;
+}
+
+/**
+ * @brief Resets the I2C peripheral, so the next transfer starts from a clean state.
+ *
+ * A transfer that times out partway can leave the STM32F1 I2C peripheral stuck with its BUSY flag
+ * set, which fails every transfer after it. HAL_I2C_DeInit() then HAL_I2C_Init() re-runs the
+ * peripheral setup, including a software reset (SWRST).
+ * Does not free a bus that the slave is holding low: that needs SCL toggled as a GPIO.
+ *
+ * Side effects: aborts any transfer in progress and clears current_i2c_read_state.
+ */
+void I2C_Reset(void) {
+    HAL_I2C_DeInit(hi2c);
+    HAL_I2C_Init(hi2c);
+    current_i2c_read_state = I2C_IDLE;
 }
 
 /**

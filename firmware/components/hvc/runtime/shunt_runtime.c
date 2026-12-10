@@ -15,6 +15,17 @@ static uint8_t raw_shunt_voltage_buf[3];
 static volatile int32_t shunt_voltage_nV = 0;
 static volatile int32_t shunt_current_mA = 0;
 
+// Failed VSHUNT reads since the last good one. Reset to 0 by a good read or an I2C reset.
+static uint8_t consecutive_read_failures = 0U;
+
+// I2C restarts since the last good read, up to SHUNT_MAX_I2C_RESTARTS (hvc_defs.h).
+// Reset to 0 by a good read.
+static uint8_t restarts_without_good_read = 0U;
+
+// Set once the reads still fail after SHUNT_MAX_I2C_RESTARTS restarts; never cleared.
+// Latched here so the FSM sees it even if a later restart gets the readings back.
+static bool comm_failed = false;
+
 // Register writes, called once by SHUNT_Init()
 static void Shunt_Write_Config(void);
 static void Shunt_Write_ADC_Config(void);
@@ -166,14 +177,64 @@ static void Shunt_Write_Under_Voltage(void) {
 /**
  * @brief Trigger a read of the VSHUNT register.
  *        SHUNT_ProcessShuntVoltage() is called automatically from the I2C RxCplt callback.
+ *
+ * A failed read keeps the last good current. Each time SHUNT_MAX_CONSECUTIVE_I2C_ERRORS
+ * (hvc_defs.h) reads fail in a row, restarts I2C: resets the I2C peripheral and rewrites the chip's
+ * registers (SHUNT_Init()), which also restores the overcurrent / reverse current alert limits in
+ * case the chip lost power and they went back to their defaults.
+ * If the reads still fail after SHUNT_MAX_I2C_RESTARTS restarts, latches SHUNT_IsCommFailed() (the
+ * FSM faults on it), and keeps restarting so readings can come back on CAN.
+ * A good read clears the failed-read and restart counts.
+ *
+ * Example with 5 and 2: reads 1-5 fail -> restart 1; reads 6-10 fail -> restart 2;
+ * reads 11-15 fail -> fault (and restart again).
+ *
+ * Side effects: may restart I2C (reset the I2C peripheral and rewrite the shunt monitor's
+ * registers) and latch comm_failed.
  */
 void SHUNT_ReadShuntVoltage(void) {
     // TODO: test the interrupt-driven read (I2C_MemRead_IT()) and switch to it
-    I2C_MemRead(SHUNT_I2C_ADDRESS,
-                SHUNT_REG_SHUNT_VOLTAGE,
-                raw_shunt_voltage_buf,
-                SHUNT_VSHUNT_READ_BYTES,
-                I2C_SHUNT_VOLTAGE);
+    HAL_StatusTypeDef status = I2C_MemRead(SHUNT_I2C_ADDRESS,
+                                           SHUNT_REG_SHUNT_VOLTAGE,
+                                           raw_shunt_voltage_buf,
+                                           SHUNT_VSHUNT_READ_BYTES,
+                                           I2C_SHUNT_VOLTAGE);
+
+    if (status == HAL_OK) {
+        consecutive_read_failures = 0U;
+        restarts_without_good_read = 0U;
+        return;
+    }
+
+    consecutive_read_failures++;
+    if (consecutive_read_failures < SHUNT_MAX_CONSECUTIVE_I2C_ERRORS) {
+        return;
+    }
+    consecutive_read_failures = 0U;
+
+    if (restarts_without_good_read >= SHUNT_MAX_I2C_RESTARTS) {
+        comm_failed = true; // The restarts didn't get a good read
+    } else {
+        restarts_without_good_read++;
+    }
+
+    DEBUG_IO_print("Shunt: %u reads failed in a row, restarting I2C (%u of %u restarts used)\n\r",
+                   (unsigned)SHUNT_MAX_CONSECUTIVE_I2C_ERRORS,
+                   (unsigned)restarts_without_good_read,
+                   (unsigned)SHUNT_MAX_I2C_RESTARTS);
+    I2C_Reset();
+    SHUNT_Init();
+}
+
+/**
+ * @brief Whether the shunt reads have ever kept failing after SHUNT_MAX_I2C_RESTARTS I2C restarts.
+ *
+ * Latched: stays true after the readings come back, until the HVC resets.
+ *
+ * @return true once the restarts have failed to get a good read.
+ */
+bool SHUNT_IsCommFailed(void) {
+    return comm_failed;
 }
 
 /**

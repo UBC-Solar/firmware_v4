@@ -317,6 +317,11 @@ static void PrintFaultLines(bool in_dump) {
                      HEARTBEAT_TIMEOUT_MS);
     PRINT_FAULT_LINE(dist_heartbeat_timeout, "no DIST heartbeat for %u ms",
                      HEARTBEAT_TIMEOUT_MS);
+
+    // Sensor comms faults
+    PRINT_FAULT_LINE(shunt_i2c_fault, "shunt I2C reads still failing after %u restarts "
+                     "(address 0x%02X)",
+                     SHUNT_MAX_I2C_RESTARTS, (unsigned)(SHUNT_I2C_ADDRESS >> 1));
 }
 
 /**

@@ -133,7 +133,7 @@ static void SendState(void) {
  * @brief Sends every fault flag (FAULT_ID), one bit per flag.
  *
  * Bits follow FaultFlags (hvc_types.h) in order, starting at data[0] bit 7.
- * data[2] bits 1-0 are free.
+ * data[2] bit 0 is free.
  */
 static void SendFaults(void) {
     CAN_TxMessage_t tx_message = {0};
@@ -164,7 +164,8 @@ static void SendFaults(void) {
                         (g_fault_flags.lv_powerup_timeout << 5) |
                         (g_fault_flags.tel_heartbeat_timeout << 4) |
                         (g_fault_flags.mst_heartbeat_timeout << 3) |
-                        (g_fault_flags.dist_heartbeat_timeout << 2);
+                        (g_fault_flags.dist_heartbeat_timeout << 2) |
+                        (g_fault_flags.shunt_i2c_fault << 1);
 
     CAN_QueueTxMessage(&tx_message);
 }

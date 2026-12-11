@@ -13,24 +13,26 @@
 #include <stdint.h>
 
 /* DEFINES */
-#define TIME_STEP (100.0f)
-#define SOC_TIME_STEP (TIME_STEP / 1000.0f) // ms
-
-/* GLOBALS */
-extern volatile float g_total_pack_voltage_soc;
-extern volatile float g_pack_current_soc;
+#define SOC_MAX_TIME_STEP (1.0f)            // s, clamps time frames so stale data is not read for a large period
 
 /* FUNCTION DECLARATIONS */
 /**
- * @brief Run the SOC prediction and update step.
- *
- * @param g_total_pack_voltage_soc Measured total pack voltage (V)
- * @param g_pack_current_soc Measured pack current (A)
+ * @brief Set the latest measured total pack voltage for the SOC estimator.
+ * @param voltage_v Measured total pack voltage (V)
+ */
+void SocSetPackVoltage(float voltage_v);
+
+/**
+ * @brief Set the latest measured pack current for the SOC estimator.
+ * @param current_a Measured pack current (A). positive = discharging & negative = charging 
+ **/
+void SocSetPackCurrent(float current_a);
+
+/**
+ * @brief Run the SOC prediction and update step with the latest set voltage and current.
  * @param time_step Time step for EKF update (s)
  */
-void SocPredictThenUpdate(float g_total_pack_voltage_soc,
-                          float g_pack_current_soc,
-                          float time_step);
+void SocPredictThenUpdate(float time_step);
 
 /**
  * @brief Get the current estimated state-of-charge (SOC).
@@ -51,9 +53,8 @@ float SocGetVoltage(void);
 float SocGetUc(void);
 
 /**
- * @brief Initialize the SOC state from a measured voltage.
- * @param voltage Measured pack voltage (V)
+ * @brief Initialize the SOC state from the latest pack voltage.
  */
-void SocInitSoc(int voltage);
+void SocInitSoc(void);
 
 #endif //__SOC_H__

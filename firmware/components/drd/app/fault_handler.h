@@ -15,10 +15,6 @@
 #include <stdint.h>
 #include <sys/types.h>
 
-#define PACK_VOLTAGE_DIVISOR	468
-#define MAX_PACK_VOLTAGE 	 	134.4
-#define MIN_PACK_VOLTAGE 	 	86.72
-
 #define FAULT_LIGHT_FLASH_DELAY 100
 
 /**

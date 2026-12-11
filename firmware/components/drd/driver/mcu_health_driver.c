@@ -14,7 +14,7 @@ int32_t sense_mv = 0;
 uint16_t g_vdd_mv = 0;
 int16_t g_temp_c = 0;
 
-void McuHealthDriverInit() {
+void McuHealthDriverInit(void) {
     HAL_ADCEx_Calibration_Start(&hadc1); // 
 }
 

@@ -37,7 +37,11 @@ enum
     EDITOR_PAGE_FAULTS = 2,
     EDITOR_PAGE_WARNINGS = 3,
     EDITOR_PAGE_TEMP = 4,
-    EDITOR_PAGE_DEBUG = 5
+    EDITOR_PAGE_DEBUG = 5,
+
+    BITMAP_SPEED_X = 60,
+    BITMAP_SPEED_Y = 5,
+    BITMAP_SPEED_MAX = 99
 };
 
 static void PrintBitmap(const uint8_t* bitmap)
@@ -320,6 +324,47 @@ static void SaveSelection(uint8_t pixels[EDITOR_HEIGHT][EDITOR_WIDTH], uint8_t x
            bottom);
 }
 
+static void DrawBitmapSpeed(uint8_t x, uint8_t y, uint8_t speed)
+{
+    if (speed > BITMAP_SPEED_MAX)
+    {
+        speed = BITMAP_SPEED_MAX;
+    }
+
+    // Clear both digit positions so old pixels do not remain when the speed changes.
+    LcdDriverClearBoundingBox(x, y, x + 10, y + 6);
+
+    uint8_t tens = speed / 10;
+    uint8_t ones = speed % 10;
+
+    if (speed >= 10)
+    {
+        LcdBitmapAssetId tens_id = (LcdBitmapAssetId)(LCD_BITMAP_ASSET_DIGIT_0 + tens);
+        const LcdBitmapAsset* tens_asset = LcdBitmapGetAsset(tens_id);
+
+        if (!tens_asset)
+        {
+            return;
+        }
+
+        LcdDriverDrawBitmap(x, y, tens_asset->width, tens_asset->height, tens_asset->data);
+
+        x += tens_asset->width + 1;
+    }
+
+    LcdBitmapAssetId ones_id = (LcdBitmapAssetId)(LCD_BITMAP_ASSET_DIGIT_0 + ones);
+    const LcdBitmapAsset* ones_asset = LcdBitmapGetAsset(ones_id);
+
+    if (!ones_asset)
+    {
+        return;
+    }
+
+    LcdDriverDrawBitmap(x, y, ones_asset->width, ones_asset->height, ones_asset->data);
+
+    LcdDriverRefresh();
+}
+
 int main(void)
 {
     if (LcdSimDisplayInit() != 0)
@@ -332,6 +377,7 @@ int main(void)
 
     uint8_t current_page = EDITOR_PAGE_DRIVE;
     LcdBitmapAssetId current_asset = LCD_BITMAP_ASSET_TEST_X;
+    uint8_t bitmap_speed = 42;
 
     bool selection_mode = false;
     bool selection_start_set = false;
@@ -380,6 +426,9 @@ int main(void)
     printf("[ = Previous bitmap asset\n");
     printf("] = Next bitmap asset\n");
     printf("P = Place selected bitmap asset\n");
+    printf("V = Draw current bitmap speed (Drive page)\n");
+    printf("Up = Increase bitmap speed by 1\n");
+    printf("Down = Decrease bitmap speed by 1\n");
 
     SDL_Event event;
     int running = 1;
@@ -580,6 +629,36 @@ int main(void)
 
                         printf("Placement mode: click where bitmap asset %u should be drawn\n",
                                current_asset);
+                        break;
+
+                    case SDLK_v:
+                    case SDLK_UP:
+                    case SDLK_DOWN:
+                        // Only draw the speed on the Drive page.
+                        if (current_page != EDITOR_PAGE_DRIVE)
+                        {
+                            break;
+                        }
+
+                        // Keep the simulated speed between 0 and 99.
+                        if (event.key.keysym.sym == SDLK_UP &&
+                            bitmap_speed < BITMAP_SPEED_MAX)
+                        {
+                            bitmap_speed++;
+                        }
+                        else if (event.key.keysym.sym == SDLK_DOWN &&
+                                 bitmap_speed > 0)
+                        {
+                            bitmap_speed--;
+                        }
+
+                        // V redraws the current speed without changing its value.
+                        DrawBitmapSpeed(BITMAP_SPEED_X, BITMAP_SPEED_Y, bitmap_speed);
+
+                        // Keep the editor's pixel array and export bitmap in sync.
+                        SyncEditorFromDisplay(pixels, bitmap);
+
+                        printf("Drew bitmap speed: %u\n", (unsigned int)bitmap_speed);
                         break;
 
                     default:

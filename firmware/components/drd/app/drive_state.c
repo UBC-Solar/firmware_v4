@@ -25,6 +25,7 @@
 #include "gpio_driver.h"
 #include "lcd_app.h"
 #include "lcd_handler.h"
+#include "accel_driver.h"
 
 /* GLOBAL VARIABLES */
 volatile DriveStateCtx g_drive_state_ctx = {
@@ -92,6 +93,10 @@ static void BrakeOnHandler(DriveStateCtx *ctx);
  * @param model Pointer to the drive state model.
  */
 static void EcoPowerHandler(DriveStateCtx *ctx);
+
+void AccelAdcInit(void) {
+   AccelDriverInit();
+}
 
 /* DRIVE STATE FINITE STATE MACHINE */
 void DriveStateFsmHandler()

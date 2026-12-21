@@ -417,10 +417,10 @@ void LcdAppDisplaySocDrivePage(volatile uint32_t* soc);
 /**
  * @brief Displays a battery power bar based on pack current and voltage.
  *
- * @param pack_current The battery pack current.
- * @param pack_voltage The battery pack voltage.
+ * @param pack_current The battery pack current (mA).
+ * @param pack_voltage The battery pack voltage (mV).
  */
-void LcdAppDisplayPowerBar(volatile int16_t* pack_current, volatile uint16_t* pack_voltage);
+void LcdAppDisplayPowerBar(volatile int32_t* pack_current, volatile uint32_t* pack_voltage);
 
 /**
  * @brief Displays an E for ECO mode and P for POWER mode

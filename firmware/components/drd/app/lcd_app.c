@@ -1023,7 +1023,7 @@ void LcdAppDisplayTemperature(LcdAppTemperature temperature_data)
   PAGE 5 (DEBUG PAGE) FUNCTIONS
 --------------------------------------------------------------------------*/
 
-void LcdAppDisplayPowerBar(volatile int16_t* pack_current, volatile uint16_t* pack_voltage)
+void LcdAppDisplayPowerBar(volatile int32_t* pack_current, volatile uint32_t* pack_voltage)
 {
     /* Clear the drawing area (including extra space for the center line) */
     LcdDriverClearBoundingBox(
@@ -1055,7 +1055,7 @@ void LcdAppDisplayPowerBar(volatile int16_t* pack_current, volatile uint16_t* pa
     }
     else
     {
-        float power = (float)*pack_current * (float)*pack_voltage;
+        float power = ((float)*pack_current / 1000.0f) * ((float)*pack_voltage / 1000.0f);
         int fill_pixels = 0;
 
         if (power > 0)

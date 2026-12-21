@@ -22,8 +22,8 @@
        
 /* CYCLIC DATA DRIVE DATA DEFINITIONS */
 CYCLIC_DATA(uint32_t, cyclic_speed, MAX_CYCLE_TIME);            // Vehicle speed (km/h)
-CYCLIC_DATA(int16_t, cyclic_pack_current, MAX_CYCLE_TIME);      // Battery pack current
-CYCLIC_DATA(uint16_t, cyclic_pack_voltage, MAX_CYCLE_TIME);     // Battery pack voltage
+CYCLIC_DATA(int32_t, cyclic_pack_current, MAX_CYCLE_TIME);      // Battery pack current (mA)
+CYCLIC_DATA(uint32_t, cyclic_pack_voltage, MAX_CYCLE_TIME);     // Battery pack voltage (mV)
 CYCLIC_DATA(uint8_t, cyclic_drive_state, MAX_CYCLE_TIME);       // Drive state (ie. PARK, FORWARD)
 CYCLIC_DATA(uint8_t, cyclic_soc, MAX_CYCLE_TIME);               // State of Charge (SOC %)
 
@@ -43,8 +43,8 @@ CYCLIC_DATA(uint8_t, cyclic_mtr_therm_temperature, MAX_CYCLE_TIME); // Motor The
 
 /* CYCLIC DATA DRIVE DATA SETTERS */
 void CyclicDataSetSpeed(uint32_t speed) { CYCLIC_DATA_SET(cyclic_speed, speed); }
-void CyclicDataSetPackCurrent(int16_t current) { CYCLIC_DATA_SET(cyclic_pack_current, current); }
-void CyclicDataSetPackVoltage(uint16_t voltage) { CYCLIC_DATA_SET(cyclic_pack_voltage, voltage); }
+void CyclicDataSetPackCurrent(int32_t current_ma) { CYCLIC_DATA_SET(cyclic_pack_current, current_ma); }
+void CyclicDataSetPackVoltage(uint32_t voltage_mv) { CYCLIC_DATA_SET(cyclic_pack_voltage, voltage_mv); }
 void CyclicDataSetDriveState(uint8_t state) { CYCLIC_DATA_SET(cyclic_drive_state, state); }
 void CyclicDataSetSoc(uint8_t soc) { CYCLIC_DATA_SET(cyclic_soc, soc); }
 
@@ -67,11 +67,11 @@ uint32_t* CyclicDataGetSpeed(void) {
     DiagnosticSetSpeedTimeout(CYCLIC_DATA_GET(cyclic_speed) == NULL ? true : false);
     return CYCLIC_DATA_GET(cyclic_speed); 
 } 
-int16_t* CyclicDataGetPackCurrent(void) { 
+int32_t* CyclicDataGetPackCurrent(void) { 
     DiagnosticSetCurrentTimeout(CYCLIC_DATA_GET(cyclic_pack_current) == NULL ? true : false);
     return CYCLIC_DATA_GET(cyclic_pack_current); 
 }
-uint16_t* CyclicDataGetPackVoltage(void) { 
+uint32_t* CyclicDataGetPackVoltage(void) { 
     DiagnosticSetVoltageTimeout(CYCLIC_DATA_GET(cyclic_pack_voltage) == NULL ? true : false);
     return CYCLIC_DATA_GET(cyclic_pack_voltage); 
 }

@@ -43,6 +43,12 @@ CompileFlags:
 
 ---
 If:
+  PathMatch: "firmware/components/bootloader/.*"
+CompileFlags:
+  CompilationDatabase: firmware/components/bootloader/build/Debug
+
+---
+If:
   PathMatch: "firmware/common/.*"
 CompileFlags:
   CompilationDatabase: firmware/components/drd/build/Debug

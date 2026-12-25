@@ -6,7 +6,8 @@
     "${workspaceFolder}/firmware/components/hvc",
     "${workspaceFolder}/firmware/components/mst",
     "${workspaceFolder}/firmware/components/dist",
-    "${workspaceFolder}/firmware/components/str"
+    "${workspaceFolder}/firmware/components/str",
+    "${workspaceFolder}/firmware/components/bootloader"
   ],
   "cmake.buildDirectory": "${sourceDirectory}/build",
   "cmake.cmakePath": "cube-cmake",

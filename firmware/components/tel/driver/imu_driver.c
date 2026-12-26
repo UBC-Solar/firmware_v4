@@ -106,7 +106,7 @@ void ImuDriverEnableAccel(void)
     packet[13] = 0x00; packet[14] = 0x00; packet[15] = 0x00; packet[16] = 0x00; // batch interval
     packet[17] = 0x00; packet[18] = 0x00; packet[19] = 0x00; packet[20] = 0x00; // sensor-specific config
 
-    HAL_I2C_Master_Transmit(&hi2c1, IMU_ADDRESS, packet, sizeof(packet), HAL_MAX_DELAY);
+    HAL_I2C_Master_Transmit(&hi2c1, IMU_ADDRESS, packet, sizeof(packet), IMU_WAIT_DELAY_MS);
 }
 
 void ImuDriverEnableGyro(void)
@@ -132,7 +132,7 @@ void ImuDriverEnableGyro(void)
     packet[13] = 0x00; packet[14] = 0x00; packet[15] = 0x00; packet[16] = 0x00; // batch interval
     packet[17] = 0x00; packet[18] = 0x00; packet[19] = 0x00; packet[20] = 0x00; // sensor-specific config
 
-    HAL_I2C_Master_Transmit(&hi2c1, IMU_ADDRESS, packet, sizeof(packet), HAL_MAX_DELAY);
+    HAL_I2C_Master_Transmit(&hi2c1, IMU_ADDRESS, packet, sizeof(packet), IMU_WAIT_DELAY_MS);
 }
 
 void ImuDriverEnableMag(void)
@@ -158,7 +158,7 @@ void ImuDriverEnableMag(void)
     packet[13] = 0x00; packet[14] = 0x00; packet[15] = 0x00; packet[16] = 0x00; // batch interval
     packet[17] = 0x00; packet[18] = 0x00; packet[19] = 0x00; packet[20] = 0x00; // sensor-specific config
 
-    HAL_I2C_Master_Transmit(&hi2c1, IMU_ADDRESS, packet, sizeof(packet), HAL_MAX_DELAY);
+    HAL_I2C_Master_Transmit(&hi2c1, IMU_ADDRESS, packet, sizeof(packet), IMU_WAIT_DELAY_MS);
 }
 
 static bool ImuDriverReadPacket(void)
@@ -166,7 +166,7 @@ static bool ImuDriverReadPacket(void)
     uint8_t header[IMU_SHTP_HEADER_LEN];
     uint16_t packet_len;
 
-    if (HAL_I2C_Master_Receive(&hi2c1, IMU_ADDRESS, header, IMU_SHTP_HEADER_LEN, HAL_MAX_DELAY) != HAL_OK) {
+    if (HAL_I2C_Master_Receive(&hi2c1, IMU_ADDRESS, header, IMU_SHTP_HEADER_LEN, IMU_WAIT_DELAY_MS) != HAL_OK) {
         return false;
     }
 
@@ -176,7 +176,7 @@ static bool ImuDriverReadPacket(void)
     }
 
     g_IMU_DRIVER_rx_len = (packet_len > IMU_RX_BUFFER_LEN) ? IMU_RX_BUFFER_LEN : packet_len;
-    return HAL_I2C_Master_Receive(&hi2c1, IMU_ADDRESS, g_IMU_DRIVER_rx_buffer, g_IMU_DRIVER_rx_len, HAL_MAX_DELAY) == HAL_OK;
+    return HAL_I2C_Master_Receive(&hi2c1, IMU_ADDRESS, g_IMU_DRIVER_rx_buffer, g_IMU_DRIVER_rx_len, IMU_WAIT_DELAY_MS) == HAL_OK;
 }
 
 bool ImuDriverReadReport(ImuAppData *data)

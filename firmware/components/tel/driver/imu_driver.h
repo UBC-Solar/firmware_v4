@@ -15,6 +15,8 @@
 #include "imu_app.h"
 #include "can_driver.h"
 
+#define IMU_WAIT_DELAY_MS 20
+
 /**
  * @brief Reset the BNO086 and read its SHTP packets until init is complete.
  *

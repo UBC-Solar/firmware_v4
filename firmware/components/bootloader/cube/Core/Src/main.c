@@ -23,6 +23,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "SEGGER_RTT.h"
 
 /* USER CODE END Includes */
 
@@ -89,6 +90,7 @@ int main(void)
   MX_GPIO_Init();
   MX_CAN_Init();
   /* USER CODE BEGIN 2 */
+  SEGGER_RTT_WriteString(0, "Bootloader Enabled\r\n");
 
   /* USER CODE END 2 */
 
@@ -99,6 +101,9 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    // If we reach here, we are in trouble :skull
+    SEGGER_RTT_WriteString(0, "bad bad bad should not go here bad bad bad bad bad!!!!!!!!!!\r\n");
+    HAL_Delay(500);
   }
   /* USER CODE END 3 */
 }

@@ -29,6 +29,8 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "can_app.h"
+#include "flash_layout.h"
+#include "SEGGER_RTT.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -72,7 +74,8 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
-  
+  SCB->VTOR = APP_START_ADDR;
+  __enable_irq();
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -103,9 +106,9 @@ int main(void)
   #endif // DEBUG
 
   /* USER CODE BEGIN 2 */
-
+  
   CanTasksInit();
-
+  SEGGER_RTT_WriteString(0, "DRD Application Enabled\r\n");
   /* USER CODE END 2 */
 
   /* Init scheduler */

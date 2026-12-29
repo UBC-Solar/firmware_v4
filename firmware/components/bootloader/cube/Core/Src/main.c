@@ -24,7 +24,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "SEGGER_RTT.h"
-
+#include "bl_jump.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -91,6 +91,9 @@ int main(void)
   MX_CAN_Init();
   /* USER CODE BEGIN 2 */
   SEGGER_RTT_WriteString(0, "Bootloader Enabled\r\n");
+
+  // We now want to jump to the application code
+  JumpToApplication();
 
   /* USER CODE END 2 */
 

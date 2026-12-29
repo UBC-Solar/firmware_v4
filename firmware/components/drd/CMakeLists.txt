@@ -77,6 +77,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${COMMON_SOURCES}
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/CAN_comms/CAN_comms.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/iwdg/iwdg_common.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../common/segger_rtt/SEGGER_RTT.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../common/segger_rtt/SEGGER_RTT_ASM_ARMv7M.S
 )
 
 # Add include paths
@@ -91,6 +93,8 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/CAN_comms
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/car_configs
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/iwdg
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../common/CAN_flash
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../common/segger_rtt
 )
 
 # Add project symbols (macros)

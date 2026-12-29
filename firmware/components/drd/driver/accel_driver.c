@@ -10,10 +10,12 @@
 #include "accel_driver.h"
 #include "diagnostic.h"
 #include "adc.h"
+#include "stm32f1xx_hal_adc.h"
 #include <stdbool.h>
 
 /* DEFINES */
-#define ADC_2_ACTIVE 0 // activate if adc2 is used
+#define ADC_2_ACTIVE 0 // activate if ADC2_IN9 is used (second accelerator)
+                       // otherwise, solely ADC2_IN8 will be used
 #define ADC_READ_TIMEOUT 10 // ms
 
 /* GLOBAL VARIABLES */
@@ -25,7 +27,7 @@ static AdcError g_last_error = ADC_FAULT_NONE;
  * @param hadc Pointer to the ADC handle structure.
  * @return The ADC conversion result as a 16-bit unsigned integer.
  */
-static uint16_t ReadAdc(ADC_HandleTypeDef* hadc);
+static uint16_t ReadAdc(ADC_HandleTypeDef* hadc, uint32_t channel);
 /**
  * @brief Validates the raw ADC readings from both accelerator channels.
  * @param adc1 First ADC channel value.
@@ -41,9 +43,21 @@ static bool ValidateAdcReadings(uint16_t adc1, uint16_t adc2);
  */
 static uint16_t NormalizeToDac(uint16_t adc1, uint16_t adc2);
 
+
 /* ADC DRIVER FUNCTIONALITY */
-static uint16_t ReadAdc(ADC_HandleTypeDef* hadc)
+void AccelDriverInit() {
+    HAL_ADCEx_Calibration_Start(&hadc2);
+}
+
+static uint16_t ReadAdc(ADC_HandleTypeDef* hadc, uint32_t channel)
 {
+    ADC_ChannelConfTypeDef config = {
+        .Channel = channel,
+        .Rank = ADC_REGULAR_RANK_1,
+        .SamplingTime = ADC_SAMPLETIME_239CYCLES_5,
+    };
+
+    HAL_ADC_ConfigChannel(hadc, &config);
     HAL_ADC_Start(hadc);
     if (HAL_ADC_PollForConversion(hadc, ADC_READ_TIMEOUT) != HAL_OK)
     {
@@ -51,20 +65,22 @@ static uint16_t ReadAdc(ADC_HandleTypeDef* hadc)
         DiagnosticSetAccelTimeout(true);
         return 0; // Error occurred
     }
-    return HAL_ADC_GetValue(hadc);
+    uint32_t val = HAL_ADC_GetValue(hadc);
+    HAL_ADC_Stop(hadc);
+    return val;
 }
 
 uint16_t AccelDriverReadThrottle(void)
 {
     g_last_error = ADC_FAULT_NONE;
 
-    uint16_t adc1 = ReadAdc(&hadc1);
+    uint16_t adc1 = ReadAdc(&hadc2, ADC_CHANNEL_8); // adc1 reads ADC2_IN8
     DiagnosticSetRawADC1(adc1);
 
     uint16_t adc2 = 0;
 
     #if ADC_2_ACTIVE
-    adc2 = ReadAdc(&hadc2);
+    adc2 = ReadAdc(&hadc2, ADC_CHANNEL_9);
     DiagnosticSetRawADC2(adc2);
     #endif
 

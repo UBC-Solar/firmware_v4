@@ -147,9 +147,14 @@ void DiagnosticSetCurrentTimeout(bool timeout);
 void DiagnosticSetAccelTimeout(bool timeout);
 
 /**
+ * @brief Calls driver to initialize ADC.
+ */
+void DiagnosticInit(void);
+
+/**
  * @brief Sends MCU health information (temperature in C and voltage in mv) over CAN
  */
-void DiagnosticMcuHealth();
+void DiagnosticMcuHealth(void);
 
 /**
  * @brief Sends a safeguard flag for MCU Temperature

@@ -41,6 +41,11 @@ typedef enum
 /* FUNCTION PROTOTYPES */
 
 /**
+ * @brief Called once on start up to calibrate ADC2.
+ */
+void AccelDriverInit(void);
+
+/**
  * @brief Reads and returns the current throttle value from the accelerator.
  * @return Throttle value as a 16-bit unsigned integer.
  */

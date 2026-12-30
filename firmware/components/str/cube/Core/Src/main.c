@@ -97,7 +97,9 @@ int main(void)
   MX_GPIO_Init();
   MX_CAN_Init();
   MX_I2C1_Init();
+  #ifndef DEBUG
   MX_IWDG_Init();
+  #endif
   MX_ADC1_Init();
   MX_UART4_Init();
   /* USER CODE BEGIN 2 */

@@ -31,6 +31,7 @@
 #include "can_app.h"
 #include "flash_layout.h"
 #include "SEGGER_RTT.h"
+#include "app_header.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -63,6 +64,16 @@ void MX_FREERTOS_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+
+// Store relevant data in the app header regiion in memory to indicate this is a valid app
+__attribute__((section(".header"))) const AppHeaderData app_header = 
+{
+  .ota_flag = 0,
+  .magic = 0xABCDEFAB,
+  .size = 0,
+  .crc = 0,
+  .version = 0
+};
 
 /* USER CODE END 0 */
 

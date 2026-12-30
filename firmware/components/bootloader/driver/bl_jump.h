@@ -3,4 +3,6 @@
 
 void JumpToApplication(void);
 
+int IsAppValid(void);
+
 #endif

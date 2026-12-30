@@ -92,6 +92,13 @@ int main(void)
   /* USER CODE BEGIN 2 */
   SEGGER_RTT_WriteString(0, "Bootloader Enabled\r\n");
 
+  if (IsAppValid() != 0) {
+    SEGGER_RTT_WriteString(0, "Failed to Jump!!\r\n");
+    while (1) {
+      HAL_Delay(500);
+    }
+  }
+
   // We now want to jump to the application code
   JumpToApplication();
 

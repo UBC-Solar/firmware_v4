@@ -5,6 +5,8 @@
 
 #include "mcu_health_driver.h"
 
+#include "adc.h"
+
 // datasheet typical values 
 #define VREFINT_MV 1200 // built-in reference voltage, 1160-1240 mV
 #define V25_MV 1430     // temp sensor voltage at 25 degC, 1340-1520 mV
@@ -17,8 +19,6 @@
 
 #define VDD_MIN_MV 2000 // STM32F103 operating range
 #define VDD_MAX_MV 3600
-
-extern ADC_HandleTypeDef hadc1; // configured by CubeMX in main.c
 
 /**
  * @brief Switches ADC1 to a channel, converts once, and returns the raw result (0-4095).

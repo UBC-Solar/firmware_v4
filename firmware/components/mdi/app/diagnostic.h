@@ -27,6 +27,7 @@ typedef union {
         volatile bool mdi_mcu_under_voltage : 1;
         volatile bool mdi_mcu_over_temp : 1;
         volatile bool mdi_mcu_adc_read_fail : 1;
+        volatile bool mdi_dac_i2c_error : 1;
     } bits;
     volatile uint8_t raw;
 } MdiDiagnosticFlags;

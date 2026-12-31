@@ -2,9 +2,7 @@
 #include "jump_driver.h"
 #include "flash_layout.h"
 #include "app_header.h"
-
-// Must be written by application as well
-#define APP_MAGIC 0xABCDEFAB
+#include "bootloader_data.h"
 
 typedef void (*pFunction)(void);
 
@@ -42,7 +40,7 @@ int IsAppValid(void) {
     const AppHeaderData *app_hdr = (const AppHeaderData *)HDR_ADDR;
 
     /* 1. Magic */
-    if (app_hdr->magic != APP_MAGIC) {
+    if (app_hdr->magic != BOOTLOADER_MAGIC_NUMBER) {
         return 1;
     }
     /* 2. Reset handler sanity */

@@ -6,5 +6,4 @@
 #define APP_HEADER_ADDR 0x08004000 // 2KB
 #define APP_START_ADDR 0x08004800 // 238KB
 
-
 #endif

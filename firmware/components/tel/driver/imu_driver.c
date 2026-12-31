@@ -18,19 +18,25 @@
 #include "can_driver.h"
 #include <stdbool.h>
 
+#define IMU_SENSOR_REPORT_LEN   10
+#define IMU_TIME_REPORT_LEN     5
+#define SH2_REPORT_BASE_TIME    0xFB
+#define IMU_TICKS_PER_MS        10U     //BNO086 measures 0.1ms ticks so 10 ticks = 1ms
+#define IMU_AGE_MAX             0xFFFFU
+#define IMU_INTN_FLAG           0x01U
+#define IMU_INTN_TIMEOUT_MS     100
+
 #define IMU_RESET_PULSE_MS      10
 #define IMU_BOOT_WAIT_MS        200
 #define IMU_SHTP_HEADER_LEN     4
 #define IMU_SHTP_LENGTH_MASK    0x7FFF
 #define IMU_RX_BUFFER_LEN       128
-#define IMU_ACCEL_PAYLOAD_LEN   10    
-#define IMU_GYRO_PAYLOAD_LEN   10
-#define IMU_MAG_PAYLOAD_LEN   10
 #define PACKET_SIZE 21
 
 static uint8_t g_IMU_DRIVER_control_seq = 0;   // per-channel sequence counter SHTP requires on writes
 static uint8_t g_IMU_DRIVER_rx_buffer[IMU_RX_BUFFER_LEN];
 static uint16_t g_IMU_DRIVER_rx_len;
+static volatile uint32_t g_IMU_DRIVER_intn_tick = 0;   // HAL tick when I_INTN last went low
 
 /**
  * @brief Read one pending SHTP packet off the I2C bus into the driver's RX buffer.
@@ -48,6 +54,12 @@ static uint16_t g_IMU_DRIVER_rx_len;
  * @return true if a packet is waiting to be read, false otherwise
  */
 static bool ImuDriverDataReady(void);
+
+void ImuInterruptHandler(void)
+{
+    g_IMU_DRIVER_intn_tick = HAL_GetTick();
+    osThreadFlagsSet(TasksIMUHandle, IMU_INTN_FLAG);
+}
 
 
 bool ImuDriverDataReady(void)

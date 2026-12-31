@@ -90,8 +90,8 @@ void MX_GPIO_Init(void)
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
-  /*Configure GPIO pins : RADIO_CEL_STATE_Pin I_INTN_Pin R_CTS_Pin */
-  GPIO_InitStruct.Pin = RADIO_CEL_STATE_Pin|I_INTN_Pin|R_CTS_Pin;
+  /*Configure GPIO pins : RADIO_CEL_STATE_Pin R_CTS_Pin */
+  GPIO_InitStruct.Pin = RADIO_CEL_STATE_Pin|R_CTS_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_INPUT;
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
@@ -102,6 +102,12 @@ void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(I_NRST_GPIO_Port, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : I_INTN_Pin */
+  GPIO_InitStruct.Pin = I_INTN_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_FALLING;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  HAL_GPIO_Init(I_INTN_GPIO_Port, &GPIO_InitStruct);
 
   /*Configure GPIO pin : R_RTS_Pin */
   GPIO_InitStruct.Pin = R_RTS_Pin;
@@ -116,6 +122,10 @@ void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_PULLUP;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(R_RESET_GPIO_Port, &GPIO_InitStruct);
+
+  /* EXTI interrupt init*/
+  HAL_NVIC_SetPriority(EXTI9_5_IRQn, 5, 0);
+  HAL_NVIC_EnableIRQ(EXTI9_5_IRQn);
 
 }
 

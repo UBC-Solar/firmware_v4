@@ -79,6 +79,7 @@ void Error_Handler(void);
 #define I_NRST_GPIO_Port GPIOC
 #define I_INTN_Pin GPIO_PIN_8
 #define I_INTN_GPIO_Port GPIOC
+#define I_INTN_EXTI_IRQn EXTI9_5_IRQn
 #define R_CTS_Pin GPIO_PIN_9
 #define R_CTS_GPIO_Port GPIOC
 #define R_RTS_Pin GPIO_PIN_8

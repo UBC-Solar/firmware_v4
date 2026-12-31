@@ -11,6 +11,9 @@
 #ifndef __IMU_H__
 #define __IMU_H__
 
+#include <stdbool.h>
+#include <stdint.h>
+
 /* IMU I2C Address */
 #define IMU_ADDRESS (0x4B << 1)  // IMU I2C device address (shifted for STM32 HAL) this is or the sparkplug board, 0x4A could also work for the custom one
 
@@ -26,21 +29,25 @@
 #define SH2_REPORT_GYRO                0x02
 #define SH2_REPORT_MAG                 0x03
 
-//TODO: Intervals for each sensor report, figure out the intervals
-#define IMU_ACCEL_REPORT_INTERVAL_US   10000
-#define IMU_GYRO_REPORT_INTERVAL_US    10000
-#define IMU_MAG_REPORT_INTERVAL_US     10000
+#define IMU_ACCEL_REPORT_INTERVAL_US   100000
+#define IMU_GYRO_REPORT_INTERVAL_US    100000
+#define IMU_MAG_REPORT_INTERVAL_US     100000
 
 //FreeeRTOS
-#define IMU_TASK_DELAY      100
 #define IMU_TASK_DELAY_SINGLE      25
 #define IMU_TASK_OFFSET_DELAY       33
 
 //Bucket to store IMU data before being transmitted over CAN
 typedef struct {
-   float accel_x, accel_y, accel_z;
-   float gyro_x, gyro_y, gyro_z;
-   float mag_x, mag_y, mag_z;
+   int16_t x, y, z;        // raw 2 byte values, scaled to real units later in Grafana
+   uint32_t sample_time;   
+   bool new_data;          // true until the sample is sent
+} ImuSample;
+
+typedef struct {
+   ImuSample accel;
+   ImuSample gyro;
+   ImuSample mag;
 } ImuAppData;
 
 /**

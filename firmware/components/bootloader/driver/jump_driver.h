@@ -1,5 +1,5 @@
-#ifndef __BL_JUMP_H__
-#define __BL_JUMP_H__
+#ifndef __JUMP_DRIVER_H__
+#define __JUMP_DRIVER_H__
 
 void JumpToApplication(void);
 

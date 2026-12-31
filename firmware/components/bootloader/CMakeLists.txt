@@ -47,7 +47,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/segger_rtt/SEGGER_RTT.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/segger_rtt/SEGGER_RTT_ASM_ARMv7M.S
-    ${CMAKE_CURRENT_SOURCE_DIR}/driver/bl_jump.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/driver/jump_driver.c
 )
 
 # Add include paths

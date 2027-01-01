@@ -14,6 +14,22 @@
 #include <stdbool.h>
 #include "imu_app.h"
 #include "can_driver.h"
+#include "cmsis_os2.h"
+
+
+#define IMU_WAIT_DELAY_MS 20
+
+extern osThreadId_t TasksIMUHandle;
+
+/**
+ * @brief Sleep until I_INTN goes low, or until IMU_INTN_TIMEOUT_MS passes.
+ */
+ void ImuDriverWaitForData(void);
+
+/**
+ * @brief Handles the I_INTN interrupt: saves the time and wakes the IMU task.
+ */
+ void ImuInterruptHandler(void);
 
 /**
  * @brief Reset the BNO086 and read its SHTP packets until init is complete.

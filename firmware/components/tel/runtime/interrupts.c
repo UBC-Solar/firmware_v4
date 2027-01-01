@@ -8,6 +8,21 @@
 
 #include "usart.h"
 #include "telemetry_driver.h"
+#include "main.h"
+#include "imu_driver.h"
+
+void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
+{
+    switch (GPIO_Pin)
+    {
+        case I_INTN_Pin:
+            ImuInterruptHandler();
+            break;
+
+        default:
+            break;
+    }
+}
 
 void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart)
 {
@@ -16,3 +31,4 @@ void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart)
         osSemaphoreRelease(usart1_tx_semaphore);
     }
 }
+

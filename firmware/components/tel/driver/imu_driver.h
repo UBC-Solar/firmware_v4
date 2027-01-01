@@ -22,6 +22,11 @@
 extern osThreadId_t TasksIMUHandle;
 
 /**
+ * @brief Sleep until I_INTN goes low, or until IMU_INTN_TIMEOUT_MS passes.
+ */
+ void ImuDriverWaitForData(void);
+
+/**
  * @brief Handles the I_INTN interrupt: saves the time and wakes the IMU task.
  */
  void ImuInterruptHandler(void);

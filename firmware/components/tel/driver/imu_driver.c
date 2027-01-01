@@ -55,12 +55,16 @@ static volatile uint32_t g_IMU_DRIVER_intn_tick = 0;   // HAL tick when I_INTN l
  */
 static bool ImuDriverDataReady(void);
 
+void ImuDriverWaitForData(void)
+{
+    osThreadFlagsWait(IMU_INTN_FLAG, osFlagsWaitAny, IMU_INTN_TIMEOUT_MS);
+}
+
 void ImuInterruptHandler(void)
 {
     g_IMU_DRIVER_intn_tick = HAL_GetTick();
     osThreadFlagsSet(TasksIMUHandle, IMU_INTN_FLAG);
 }
-
 
 bool ImuDriverDataReady(void)
 {
@@ -194,11 +198,16 @@ static bool ImuDriverReadPacket(void)
 bool ImuDriverReadReport(ImuAppData *data)
 {
     uint16_t offset;
-    uint8_t report_id;
+    uint32_t base_time;
     bool updated;
-    int16_t x, y, z;
 
-    if (!ImuDriverDataReady() || !ImuDriverReadPacket()) {
+    if (!ImuDriverDataReady()) {
+        return false;
+    }
+
+    base_time = g_IMU_DRIVER_intn_tick * IMU_TICKS_PER_MS;
+
+    if (!ImuDriverReadPacket()) {
         return false;
     }
 
@@ -210,57 +219,54 @@ bool ImuDriverReadReport(ImuAppData *data)
     updated = false;
 
     while (offset < g_IMU_DRIVER_rx_len) {
-        report_id = g_IMU_DRIVER_rx_buffer[offset];
+        uint8_t *report = &g_IMU_DRIVER_rx_buffer[offset];
 
-        switch (report_id) {
-            case 0xFB:  // Base Timestamp Reference — no sensor data, just skip it
+        switch (report[0]) {
+            case SH2_REPORT_BASE_TIME:  // how long before I_INTN the samples are measured from
             {
-                offset += 5;
+                if (offset + IMU_TIME_REPORT_LEN > g_IMU_DRIVER_rx_len)
+                    return updated;
+                base_time -= (uint32_t)report[1] | ((uint32_t)report[2] << 8) |
+                             ((uint32_t)report[3] << 16) | ((uint32_t)report[4] << 24);
+                offset += IMU_TIME_REPORT_LEN;
                 break;
             }
             case SH2_REPORT_ACCEL:
             {
-                if (offset + IMU_ACCEL_PAYLOAD_LEN > g_IMU_DRIVER_rx_len)
+                if (offset + IMU_SENSOR_REPORT_LEN > g_IMU_DRIVER_rx_len)
                     return updated;
-                x = (int16_t)(g_IMU_DRIVER_rx_buffer[offset + 5] << 8 | g_IMU_DRIVER_rx_buffer[offset + 4]);
-                y = (int16_t)(g_IMU_DRIVER_rx_buffer[offset + 7] << 8 | g_IMU_DRIVER_rx_buffer[offset + 6]);
-                z = (int16_t)(g_IMU_DRIVER_rx_buffer[offset + 9] << 8 | g_IMU_DRIVER_rx_buffer[offset + 8]);
-
-                data->accel_x = (float)x / 256.0f;   // Q8 fixed-point -> m/s^2 (BNO08x accel Q-point = 8)
-                data->accel_y = (float)y / 256.0f;
-                data->accel_z = (float)z / 256.0f;
-                offset += IMU_ACCEL_PAYLOAD_LEN;
+                data->accel.x = (int16_t)(report[5] << 8 | report[4]);
+                data->accel.y = (int16_t)(report[7] << 8 | report[6]);
+                data->accel.z = (int16_t)(report[9] << 8 | report[8]);
+                data->accel.sample_time = base_time + ((report[2] & 0xFC) << 6 | report[3]); // add accel's individual delay to the time delta
+                data->accel.new_data = true;
+                offset += IMU_SENSOR_REPORT_LEN;
                 updated = true;
                 break;
             }
             case SH2_REPORT_GYRO:
             {
-                if (offset + IMU_GYRO_PAYLOAD_LEN > g_IMU_DRIVER_rx_len)
+                if (offset + IMU_SENSOR_REPORT_LEN > g_IMU_DRIVER_rx_len)
                     return updated;
-                x = (int16_t)(g_IMU_DRIVER_rx_buffer[offset +  5] << 8 | g_IMU_DRIVER_rx_buffer[offset +  4]);
-                y = (int16_t)(g_IMU_DRIVER_rx_buffer[offset +  7] << 8 | g_IMU_DRIVER_rx_buffer[offset +  6]);
-                z = (int16_t)(g_IMU_DRIVER_rx_buffer[offset +  9] << 8 | g_IMU_DRIVER_rx_buffer[offset +  8]);
-
-                data->gyro_x = (float)x / 512.0f;   // Q9 fixed-point -> rad/s (BNO08x gyro Q-point = 9)
-                data->gyro_y = (float)y / 512.0f;
-                data->gyro_z = (float)z / 512.0f;
-                offset += IMU_GYRO_PAYLOAD_LEN;
+                data->gyro.x = (int16_t)(report[5] << 8 | report[4]);
+                data->gyro.y = (int16_t)(report[7] << 8 | report[6]);
+                data->gyro.z = (int16_t)(report[9] << 8 | report[8]);
+                data->gyro.sample_time = base_time + ((report[2] & 0xFC) << 6 | report[3]);
+                data->gyro.new_data = true;
+                offset += IMU_SENSOR_REPORT_LEN;
                 updated = true;
                 break;
             }
-
             case SH2_REPORT_MAG:
             {
-                if (offset + IMU_MAG_PAYLOAD_LEN > g_IMU_DRIVER_rx_len)
+                if (offset + IMU_SENSOR_REPORT_LEN > g_IMU_DRIVER_rx_len)
                     return updated;
-                x = (int16_t)(g_IMU_DRIVER_rx_buffer[offset +  5] << 8 | g_IMU_DRIVER_rx_buffer[offset +  4]);
-                y = (int16_t)(g_IMU_DRIVER_rx_buffer[offset +  7] << 8 | g_IMU_DRIVER_rx_buffer[offset +  6]);
-                z = (int16_t)(g_IMU_DRIVER_rx_buffer[offset +  9] << 8 | g_IMU_DRIVER_rx_buffer[offset +  8]);
-
-                data->mag_x = (float)x / 16.0f;   // Q4 fixed-point -> MicroTesla (BNO08x gyro Q-point = 4)
-                data->mag_y = (float)y / 16.0f;
-                data->mag_z = (float)z / 16.0f;
-                offset += IMU_MAG_PAYLOAD_LEN;
+                data->mag.x = (int16_t)(report[5] << 8 | report[4]);
+                data->mag.y = (int16_t)(report[7] << 8 | report[6]);
+                data->mag.z = (int16_t)(report[9] << 8 | report[8]);
+                data->mag.sample_time = base_time + ((report[2] & 0xFC) << 6 | report[3]);
+                data->mag.new_data = true;
+                offset += IMU_SENSOR_REPORT_LEN;
                 updated = true;
                 break;
             }

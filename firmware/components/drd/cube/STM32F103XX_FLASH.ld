@@ -56,7 +56,8 @@ ENTRY(Reset_Handler)
 MEMORY
 {
 RAM (xrw)      : ORIGIN = 0x20000000, LENGTH = 48K
-FLASH (rx)      : ORIGIN = 0x8000000, LENGTH = 256K
+APP_HEADER (rx) : ORIGIN = 0x8004000, LENGTH = 2K
+FLASH (rx)      : ORIGIN = 0x8004800, LENGTH = 238K
 }
 
 /* Highest address of the user mode stack */
@@ -245,5 +246,10 @@ SECTIONS
     libm.a:* ( * )
     libgcc.a:* ( * )
   }
+
+  .header :
+  {
+    KEEP(*(.header))
+  } > APP_HEADER
 
 }

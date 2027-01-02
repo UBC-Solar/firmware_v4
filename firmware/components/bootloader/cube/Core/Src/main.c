@@ -23,7 +23,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "SEGGER_RTT.h"
+#include "jump_driver.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -89,6 +90,17 @@ int main(void)
   MX_GPIO_Init();
   MX_CAN_Init();
   /* USER CODE BEGIN 2 */
+  SEGGER_RTT_WriteString(0, "Bootloader Enabled\r\n");
+
+  if (IsAppValid() != 0) {
+    SEGGER_RTT_WriteString(0, "Failed to Jump!!\r\n");
+    while (1) {
+      HAL_Delay(500);
+    }
+  }
+
+  // We now want to jump to the application code
+  JumpToApplication();
 
   /* USER CODE END 2 */
 
@@ -99,6 +111,9 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    // If we reach here, we are in trouble :skull
+    SEGGER_RTT_WriteString(0, "bad bad bad should not go here bad bad bad bad bad!!!!!!!!!!\r\n");
+    HAL_Delay(500);
   }
   /* USER CODE END 3 */
 }

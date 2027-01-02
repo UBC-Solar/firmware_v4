@@ -29,6 +29,9 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "can_app.h"
+#include "flash_layout.h"
+#include "SEGGER_RTT.h"
+#include "app_header.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -62,6 +65,16 @@ void MX_FREERTOS_Init(void);
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 
+// Store relevant data in the app header regiion in memory to indicate this is a valid app
+__attribute__((section(".header"))) const AppHeaderData app_header = 
+{
+  .ota_flag = 0,
+  .magic = 0xABCDEFAB,
+  .size = 0,
+  .crc = 0,
+  .version = 0
+};
+
 /* USER CODE END 0 */
 
 /**
@@ -72,7 +85,8 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
-  
+  SCB->VTOR = APP_START_ADDR;
+  __enable_irq();
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -103,9 +117,9 @@ int main(void)
   #endif // DEBUG
 
   /* USER CODE BEGIN 2 */
-
+  
   CanTasksInit();
-
+  SEGGER_RTT_WriteString(0, "DRD Application Enabled\r\n");
   /* USER CODE END 2 */
 
   /* Init scheduler */

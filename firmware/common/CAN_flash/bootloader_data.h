@@ -1,0 +1,25 @@
+#ifndef __BOOTLOADER_DATA_H__
+#define __BOOTLOADER_DATA_H__
+
+#define BOOTLOADER_MAGIC_NUMBER 0xABCDEFAB
+
+/* DRD */
+#define BOOTLOADER_DRD_ENTER 0x1F600000
+#define BOOTLOADER_DRD_START 0x1F610000
+#define BOOTLOADER_DRD_END 0x1F620000
+#define BOOTLOADER_DRD_DATA 0x1F680000
+
+/* MDI */
+
+/* STR */
+
+/* TEL */
+
+/* DIST */
+
+/* MST */
+
+/* HVC */
+
+
+#endif

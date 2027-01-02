@@ -48,7 +48,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/segger_rtt/SEGGER_RTT.c
     ${CMAKE_CURRENT_SOURCE_DIR}/../../common/segger_rtt/SEGGER_RTT_ASM_ARMv7M.S
     ${CMAKE_CURRENT_SOURCE_DIR}/driver/jump_driver.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/app/update_protocol.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/app/bootloader_fsm.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/driver/flash_driver.c
     ${CMAKE_CURRENT_SOURCE_DIR}/runtime/bootloader_main.c
 )
 

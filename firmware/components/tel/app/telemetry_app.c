@@ -21,7 +21,8 @@
 
 /* DEFINES */
 #define NO_PRIORITY                                 0
-#define NON_BLOCKING                                0
+// Set as necessary and track the dropped tel messages
+#define TELEMETRY_TIMEOUT                           100
 #define ID_DELIMITER_CHAR                           '#'
 #define CARRIAGE_RETURN_CHAR                        '\r'
 #define NEW_LINE_CHAR                               '\n'
@@ -103,7 +104,11 @@ void TelAppTransmitMsg(CAN_comms_Rx_msg_t* CAN_comms_Rx_msg)
     {
         return;
     }
-    osSemaphoreAcquire(usart1_tx_semaphore, osWaitForever);   // Dont Tx until previous Tx is done
+    if (osSemaphoreAcquire(usart1_tx_semaphore, TELEMETRY_TIMEOUT) != osOK)
+    {
+        telemetry_diagnostic.dropped_telemetry_msg++;
+        return;
+    }
     TelAppSetMsg(&(CAN_comms_Rx_msg->header), CAN_comms_Rx_msg->data, &tel_msg);
     UART_telemetry_transmit(&tel_msg);
 }
@@ -121,7 +126,12 @@ void TelAppTransmitInternalMsg(CAN_comms_Tx_msg_t* CAN_comms_Tx_msg)
     {
         return;
     }
-    osSemaphoreAcquire(usart1_tx_semaphore, osWaitForever);   // Dont Tx until previous Tx is done
+    // Drop the frame if the previous Tx is still going, so the caller never stalls
+    if (osSemaphoreAcquire(usart1_tx_semaphore, TELEMETRY_TIMEOUT) != osOK)
+    {
+        telemetry_diagnostic.dropped_telemetry_msg++;
+        return;
+    }
     TelAppSetMsg_tx(&(CAN_comms_Tx_msg->header), CAN_comms_Tx_msg->data, &tel_msg);
     UART_telemetry_transmit(&tel_msg);
 }
